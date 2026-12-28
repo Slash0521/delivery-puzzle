@@ -1,0 +1,3097 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>仕分け＆配送パズル v22</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: M PLUS Rounded 1c -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    body {
+      font-family: 'M PLUS Rounded 1c', sans-serif;
+      background: radial-gradient(circle at top, #1e293b 0%, #0f172a 100%);
+      color: #f8fafc;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+
+    /* 全画面サイズで完全横並び（Left: Rack / Right: Dock） */
+    #main-playfield {
+      display: flex;
+      flex-direction: row;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 0.5rem;
+      width: 100%;
+    }
+    @media (min-width: 640px) {
+      #main-playfield {
+        gap: 0.875rem;
+      }
+    }
+
+    #rack-section {
+      flex: 0 0 60%;
+      min-width: 0;
+      max-width: 460px;
+    }
+
+    #dock-section {
+      flex: 1 1 0%;
+      min-width: 0;
+      max-width: 340px;
+    }
+
+    /* 3層構造の仕分けラックコンテナ */
+    #rack-stage {
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* 夜のネオン風控えめエッジライン */
+    #rack-stage.stage-night-neon {
+      box-shadow: inset 0 0 18px rgba(56, 189, 248, 0.25), 0 0 12px rgba(99, 102, 241, 0.35);
+      border-color: rgba(56, 189, 248, 0.6) !important;
+    }
+
+    #bg-scenery {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      pointer-events: none;
+    }
+
+    .bg-sky {
+      flex: 1;
+      background: linear-gradient(180deg, #0ea5e9 0%, #7dd3fc 58%, #e0f2fe 100%);
+      position: relative;
+      overflow: hidden;
+      transition: background 0.8s ease;
+    }
+
+    .bg-sky.theme-day {
+      background: linear-gradient(180deg, #0ea5e9 0%, #7dd3fc 58%, #e0f2fe 100%);
+    }
+    .bg-sky.theme-sunset {
+      background: linear-gradient(180deg, #4c1d95 0%, #c2410c 42%, #f97316 74%, #fde047 100%);
+    }
+    .bg-sky.theme-night {
+      background: linear-gradient(180deg, #020617 0%, #0f172a 55%, #1e293b 100%);
+    }
+
+    /* 朝の斜めサンビーム（光線） */
+    .day-sunbeams {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      transition: opacity 0.8s ease;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .theme-day .day-sunbeams { opacity: 1; }
+    .sunbeam {
+      position: absolute;
+      top: -30%;
+      width: 48px;
+      height: 180%;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0));
+      transform: rotate(24deg);
+      animation: beamPulse 5.5s ease-in-out infinite alternate;
+    }
+    @keyframes beamPulse {
+      0% { opacity: 0.25; transform: rotate(24deg) translateX(0); }
+      100% { opacity: 0.65; transform: rotate(24deg) translateX(14px); }
+    }
+
+    /* 朝に舞う光の粒 */
+    .day-mote {
+      position: absolute;
+      width: 4px;
+      height: 4px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.78);
+      box-shadow: 0 0 6px rgba(255, 255, 255, 0.9);
+      animation: moteFloat 6s linear infinite;
+    }
+    @keyframes moteFloat {
+      0% { transform: translate(0, 12px); opacity: 0; }
+      25% { opacity: 0.9; }
+      75% { opacity: 0.7; }
+      100% { transform: translate(18px, -36px); opacity: 0; }
+    }
+
+    /* 雲の流れアニメーション */
+    .cloud {
+      position: absolute;
+      background: rgba(255, 255, 255, 0.72);
+      border-radius: 9999px;
+      filter: blur(0.5px);
+      transition: background 0.8s ease, opacity 0.8s ease;
+      animation: cloudDrift 28s linear infinite;
+    }
+    .theme-sunset .cloud {
+      background: rgba(254, 215, 170, 0.72);
+      box-shadow: 0 0 12px rgba(249, 115, 22, 0.4);
+    }
+    .theme-night .cloud { opacity: 0.14; }
+    @keyframes cloudDrift {
+      0% { transform: translateX(-20px); }
+      50% { transform: translateX(24px); }
+      100% { transform: translateX(-20px); }
+    }
+
+    /* 夕方の茜色シルエット光 */
+    .sunset-glow {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 45%;
+      background: radial-gradient(circle at 50% 100%, rgba(253, 224, 71, 0.45), rgba(249, 115, 22, 0.15) 55%, transparent 80%);
+      opacity: 0;
+      transition: opacity 0.8s ease;
+      pointer-events: none;
+    }
+    .theme-sunset .sunset-glow { opacity: 1; }
+
+    /* 夜の星・月・夜露 */
+    .night-stars, .night-moon {
+      position: absolute;
+      opacity: 0;
+      transition: opacity 0.8s ease;
+      pointer-events: none;
+    }
+    .theme-night .night-stars,
+    .theme-night .night-moon { opacity: 1; }
+    .night-moon {
+      top: 12px;
+      right: 18px;
+      width: 28px;
+      height: 28px;
+      border-radius: 9999px;
+      background: #fef08a;
+      box-shadow: 0 0 18px 4px rgba(254, 240, 138, 0.55);
+    }
+    .star-dot {
+      position: absolute;
+      background: #f8fafc;
+      border-radius: 9999px;
+      box-shadow: 0 0 4px #ffffff;
+      animation: starTwinkle 2.6s ease-in-out infinite alternate;
+    }
+    @keyframes starTwinkle {
+      0% { opacity: 0.35; }
+      100% { opacity: 1; }
+    }
+
+    .night-dew {
+      position: absolute;
+      width: 2px;
+      height: 10px;
+      border-radius: 9999px;
+      background: linear-gradient(180deg, transparent, rgba(186, 230, 253, 0.65));
+      opacity: 0;
+      animation: dewFall 2.4s linear infinite;
+    }
+    .theme-night .night-dew { opacity: 0.7; }
+    @keyframes dewFall {
+      0% { transform: translateY(-10px); opacity: 0; }
+      30% { opacity: 0.7; }
+      100% { transform: translateY(150px); opacity: 0; }
+    }
+
+    .warehouse-silhouette {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 28%;
+      background: linear-gradient(to top, rgba(51, 65, 85, 0.58), rgba(51, 65, 85, 0.45));
+      clip-path: polygon(
+        0% 100%, 0% 35%, 18% 35%, 18% 15%, 42% 15%, 42% 45%,
+        55% 45%, 55% 22%, 82% 22%, 82% 40%, 100% 40%, 100% 100%
+      );
+      transition: background 0.8s ease;
+    }
+    .theme-sunset .warehouse-silhouette {
+      background: linear-gradient(to top, rgba(67, 20, 7, 0.76), rgba(124, 45, 18, 0.55));
+    }
+    .theme-night .warehouse-silhouette {
+      background: linear-gradient(to top, rgba(2, 6, 23, 0.94), rgba(15, 23, 42, 0.86));
+    }
+
+    /* 夜の倉庫の窓明かり＆非常灯点滅 */
+    .night-warehouse-lights {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 28%;
+      opacity: 0;
+      transition: opacity 0.8s ease;
+      pointer-events: none;
+    }
+    .theme-night .night-warehouse-lights { opacity: 1; }
+    .wh-window {
+      position: absolute;
+      width: 5px;
+      height: 4px;
+      border-radius: 1px;
+      background: #fde047;
+      box-shadow: 0 0 6px #fde047;
+      animation: winBlink 4s ease-in-out infinite alternate;
+    }
+    @keyframes winBlink {
+      0%, 70% { opacity: 0.9; }
+      100% { opacity: 0.25; }
+    }
+    .wh-emergency-lamp {
+      position: absolute;
+      width: 6px;
+      height: 6px;
+      border-radius: 9999px;
+      background: #fb7185;
+      box-shadow: 0 0 10px 2px rgba(244, 63, 94, 0.95);
+      animation: emerBlink 1.1s steps(2, end) infinite;
+    }
+    @keyframes emerBlink {
+      0% { opacity: 1; }
+      100% { opacity: 0.15; }
+    }
+
+    .bg-road {
+      height: 36%;
+      background: linear-gradient(180deg, #475569 0%, #334155 18%, #1e293b 100%);
+      border-top: 3px solid #cbd5e1;
+      position: relative;
+      display: flex;
+      align-items: center;
+      transition: background 0.8s ease, border-color 0.8s ease;
+    }
+    .bg-road.theme-night {
+      background: linear-gradient(180deg, #1e293b 0%, #0f172a 24%, #020617 100%);
+      border-top-color: #38bdf8;
+    }
+
+    .road-dashes {
+      width: 100%;
+      height: 3px;
+      background: repeating-linear-gradient(
+        90deg,
+        rgba(248, 250, 252, 0.85) 0px,
+        rgba(248, 250, 252, 0.85) 22px,
+        transparent 22px,
+        transparent 44px
+      );
+    }
+
+    /* 冷凍品がラック上にある間のうっすら冷気（白いもや） */
+    #cold-mist-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.6s ease;
+      background:
+        radial-gradient(circle at 25% 80%, rgba(224, 242, 254, 0.35), transparent 55%),
+        radial-gradient(circle at 75% 30%, rgba(186, 230, 253, 0.32), transparent 50%),
+        linear-gradient(180deg, rgba(186, 230, 253, 0.14) 0%, rgba(224, 242, 254, 0.25) 100%);
+      animation: mistDrift 4.5s ease-in-out infinite alternate;
+    }
+    #cold-mist-layer.active { opacity: 1; }
+    @keyframes mistDrift {
+      0% { transform: translateX(-6px); }
+      100% { transform: translateX(6px); }
+    }
+
+    /* 中間層：配送車両アニメーション */
+    #vehicle-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .bg-vehicle {
+      position: absolute;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+      filter: drop-shadow(0 5px 8px rgba(0, 0, 0, 0.35));
+      will-change: transform;
+    }
+
+    .headlight-beam {
+      position: absolute;
+      left: -68px;
+      top: 52%;
+      width: 78px;
+      height: 28px;
+      transform: translateY(-50%);
+      background: linear-gradient(to left, rgba(254, 240, 138, 0.85), rgba(254, 240, 138, 0));
+      clip-path: polygon(100% 35%, 0% 0%, 0% 100%, 100% 65%);
+      pointer-events: none;
+    }
+
+    @keyframes driveRightToLeft {
+      0% { transform: translateX(120vw); opacity: 0.95; }
+      100% { transform: translateX(-160%); opacity: 1; }
+    }
+    @keyframes driveLeftToRight {
+      0% { transform: translateX(-140%) scaleX(-1); opacity: 0.95; }
+      100% { transform: translateX(120vw) scaleX(-1); opacity: 1; }
+    }
+    @keyframes flyAcross {
+      0% { transform: translate(-150%, 60%) rotate(-10deg) scale(0.85); opacity: 0.9; }
+      50% { transform: translate(180%, -15%) rotate(-6deg) scale(1.1); opacity: 1; }
+      100% { transform: translate(520%, -85%) rotate(-4deg) scale(0.95); opacity: 0.95; }
+    }
+
+    /* ライン出荷時の疾走する風ライン */
+    @keyframes windStreakFly {
+      0% { transform: translateX(-120%); opacity: 0; }
+      25% { opacity: 0.95; }
+      100% { transform: translateX(220%); opacity: 0; }
+    }
+    .wind-streak-fx {
+      position: absolute;
+      left: 0;
+      width: 55%;
+      height: 3px;
+      border-radius: 9999px;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.95), rgba(253, 224, 71, 0.8), transparent);
+      box-shadow: 0 0 8px rgba(255, 255, 255, 0.85);
+      pointer-events: none;
+      z-index: 23;
+      animation: windStreakFly 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* 最前面：半透明10x10グリッド */
+    #rack-grid {
+      position: relative;
+      z-index: 3;
+      width: 100%;
+      height: 100%;
+    }
+
+    .rack-cell-empty {
+      background-color: rgba(248, 250, 252, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+    }
+
+    .rack-cell-filled {
+      border: none;
+      padding: 0.5px;
+      overflow: hidden;
+    }
+
+    /* 高コントラスト配置プレビュー */
+    .preview-valid {
+      background-color: rgba(16, 185, 129, 0.72) !important;
+      outline: 2.5px solid #a7f3d0 !important;
+      outline-offset: -1.5px;
+      box-shadow: inset 0 0 10px rgba(255, 255, 255, 0.55), 0 0 10px rgba(52, 211, 153, 0.85) !important;
+      z-index: 12 !important;
+    }
+
+    .preview-invalid {
+      background-color: rgba(244, 63, 94, 0.74) !important;
+      outline: 2.5px solid #fecdd3 !important;
+      outline-offset: -1.5px;
+      box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.35), 0 0 10px rgba(244, 63, 94, 0.85) !important;
+      z-index: 12 !important;
+    }
+
+    .cargo-svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border-radius: 3px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.35);
+    }
+
+    /* 冷凍品セル上の残り秒数＆プログレスバーオーバーレイ */
+    .frozen-timer-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 6;
+    }
+    .frozen-timer-num {
+      font-size: 9px;
+      line-height: 1;
+      font-weight: 800;
+      color: #ffffff;
+      text-shadow: 0 1px 3px #0c4a6e, 0 0 6px #38bdf8;
+    }
+    @media (min-width: 640px) {
+      .frozen-timer-num { font-size: 11px; }
+    }
+    .frozen-timer-bar-bg {
+      width: 82%;
+      height: 3px;
+      margin-top: 2px;
+      background: rgba(15, 23, 42, 0.78);
+      border-radius: 9999px;
+      overflow: hidden;
+      border: 0.5px solid rgba(224, 242, 254, 0.85);
+    }
+    .frozen-timer-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #38bdf8, #e0f2fe);
+      transition: width 0.08s linear;
+    }
+
+    /* 周囲の荷物が一瞬凍る霜・氷エフェクト */
+    @keyframes cellFreezeFlash {
+      0% { filter: brightness(1.6) saturate(0.2); box-shadow: inset 0 0 14px #e0f2fe, 0 0 10px #38bdf8; }
+      55% { filter: brightness(1.25) saturate(0.45); box-shadow: inset 0 0 10px #bae6fd; }
+      100% { filter: brightness(1) saturate(1); box-shadow: none; }
+    }
+    .cell-frozen-hit {
+      animation: cellFreezeFlash 0.85s ease-out forwards;
+      z-index: 10 !important;
+    }
+
+    /* 冷凍発動時の画面端フロスト（氷の縁取り）フラッシュ */
+    @keyframes frostEdgeFlash {
+      0% { opacity: 0; transform: scale(1.02); }
+      18% { opacity: 1; transform: scale(1); }
+      100% { opacity: 0; transform: scale(1); }
+    }
+    .frost-screen-edge {
+      position: fixed;
+      inset: 0;
+      z-index: 9400;
+      pointer-events: none;
+      box-shadow: inset 0 0 58px 22px rgba(186, 230, 253, 0.92), inset 0 0 24px 10px rgba(56, 189, 248, 0.85);
+      animation: frostEdgeFlash 0.95s ease-out forwards;
+    }
+
+    /* 冷凍結晶パーティクル */
+    @keyframes crystalBurst {
+      0% { transform: translate(-50%, -50%) scale(0.5) rotate(0deg); opacity: 1; }
+      100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1.15) rotate(160deg); opacity: 0; }
+    }
+    .ice-crystal-particle {
+      position: absolute;
+      font-size: 14px;
+      pointer-events: none;
+      z-index: 26;
+      filter: drop-shadow(0 0 6px #bae6fd);
+      animation: crystalBurst 0.82s cubic-bezier(0.16, 0.84, 0.44, 1) forwards;
+    }
+
+    /* ワレ物破損時の強い画面シェイク＆赤フラッシュ */
+    @keyframes fragileShake {
+      0%, 100% { transform: translate(0, 0) rotate(0deg); }
+      12% { transform: translate(-8px, 3px) rotate(-0.8deg); }
+      24% { transform: translate(8px, -3px) rotate(0.8deg); }
+      36% { transform: translate(-7px, -2px) rotate(-0.6deg); }
+      48% { transform: translate(7px, 2px) rotate(0.6deg); }
+      60% { transform: translate(-5px, 2px) rotate(-0.4deg); }
+      72% { transform: translate(4px, -2px) rotate(0.3deg); }
+      84% { transform: translate(-2px, 1px) rotate(0deg); }
+    }
+    .fragile-shake-fx {
+      animation: fragileShake 0.52s ease-out;
+    }
+
+    @keyframes redFlashOverlay {
+      0% { background-color: rgba(225, 29, 72, 0.78); opacity: 1; }
+      30% { background-color: rgba(244, 63, 94, 0.48); opacity: 0.9; }
+      100% { background-color: rgba(244, 63, 94, 0); opacity: 0; }
+    }
+    .red-flash-fx {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 25;
+      animation: redFlashOverlay 0.62s ease-out forwards;
+    }
+
+    /* 感電（ビリビリ）演出 CSS */
+    @keyframes electricBurstFlash {
+      0%   { background: rgba(255, 255, 255, 0.95); opacity: 1; filter: brightness(1.8) contrast(1.4); }
+      18%  { background: rgba(125, 211, 252, 0.85); opacity: 0.95; filter: brightness(1.4) contrast(1.25); }
+      45%  { background: rgba(14, 165, 233, 0.45); opacity: 0.7; filter: brightness(1.1); }
+      100% { background: rgba(14, 165, 233, 0); opacity: 0; filter: brightness(1); }
+    }
+    .electric-burst-flash {
+      position: fixed;
+      inset: 0;
+      z-index: 9500;
+      pointer-events: none;
+      animation: electricBurstFlash 0.34s ease-out forwards;
+    }
+
+    @keyframes shockHighFreqShake {
+      0%   { transform: translate(0px, 0px) rotate(0deg); }
+      15%  { transform: translate(-4px, 2px) rotate(-0.35deg); }
+      30%  { transform: translate(4px, -2px) rotate(0.35deg); }
+      45%  { transform: translate(-3px, -3px) rotate(-0.25deg); }
+      60%  { transform: translate(3px, 3px) rotate(0.25deg); }
+      75%  { transform: translate(-4px, 1px) rotate(-0.2deg); }
+      90%  { transform: translate(4px, -1px) rotate(0.2deg); }
+      100% { transform: translate(0px, 0px) rotate(0deg); }
+    }
+    .shock-continuous-shake {
+      animation: shockHighFreqShake 0.095s linear infinite !important;
+    }
+
+    @keyframes shockFlashBg {
+      0%, 100% { background-color: rgba(14, 165, 233, 0.32); }
+      25% { background-color: rgba(56, 189, 248, 0.58); }
+      50% { background-color: rgba(2, 132, 199, 0.25); }
+      75% { background-color: rgba(186, 230, 253, 0.62); }
+    }
+    .shock-overlay-active {
+      background-color: rgba(14, 165, 233, 0.42);
+      animation: shockFlashBg 0.16s linear infinite;
+    }
+
+    @keyframes uiShortCircuit {
+      0%, 100% {
+        border-color: #38bdf8 !important;
+        box-shadow: 0 0 12px rgba(56, 189, 248, 0.85), inset 0 0 8px rgba(125, 211, 252, 0.45) !important;
+      }
+      50% {
+        border-color: #fef08a !important;
+        box-shadow: 0 0 18px rgba(254, 240, 138, 0.9), inset 0 0 10px rgba(56, 189, 248, 0.6) !important;
+      }
+    }
+    body.is-shocked #rpg-panel,
+    body.is-shocked #staging-panel,
+    body.is-shocked #mission-bar,
+    body.is-shocked #rack-wrapper,
+    body.is-shocked #header-shop-btn,
+    body.is-shocked #parcel-btn {
+      animation: uiShortCircuit 0.18s steps(2, end) infinite;
+    }
+
+    @keyframes shockJitter {
+      0%, 100% { transform: translate(0, 0) scale(1); }
+      20% { transform: translate(-4px, 2px) scale(1.06); }
+      40% { transform: translate(4px, -2px) scale(0.96); }
+      60% { transform: translate(-3px, -3px) scale(1.08); }
+      80% { transform: translate(3px, 3px) scale(0.98); }
+    }
+    .shock-jitter-fx {
+      animation: shockJitter 0.11s linear infinite;
+    }
+
+    @keyframes boltArcFade {
+      0% { opacity: 1; transform: scale(0.85); filter: drop-shadow(0 0 10px #38bdf8); }
+      40% { opacity: 1; transform: scale(1.12); filter: drop-shadow(0 0 16px #fef08a); }
+      100% { opacity: 0; transform: scale(1.25); }
+    }
+    .lightning-arc-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 26;
+      animation: boltArcFade 0.52s ease-out forwards;
+    }
+
+    @keyframes sparkFly {
+      0%   { transform: translate(-50%, -50%) scale(1.2); opacity: 1; }
+      100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.15); opacity: 0; }
+    }
+    .spark-particle {
+      position: absolute;
+      width: 6px;
+      height: 6px;
+      border-radius: 9999px;
+      background: #fef08a;
+      box-shadow: 0 0 8px 2px #38bdf8, 0 0 12px #fef08a;
+      pointer-events: none;
+      z-index: 27;
+      animation: sparkFly 0.52s cubic-bezier(0.12, 0.85, 0.35, 1) forwards;
+    }
+
+    @keyframes shieldGuardRing {
+      0%   { transform: translate(-50%, -50%) scale(0.4); opacity: 0.95; border-width: 5px; }
+      60%  { transform: translate(-50%, -50%) scale(1.45); opacity: 0.85; border-width: 3px; }
+      100% { transform: translate(-50%, -50%) scale(1.9); opacity: 0; border-width: 1px; }
+    }
+    .shield-guard-fx {
+      position: absolute;
+      width: 68px;
+      height: 68px;
+      border-radius: 9999px;
+      border: 4px solid #38bdf8;
+      background: radial-gradient(circle, rgba(56, 189, 248, 0.45) 0%, rgba(16, 185, 129, 0.15) 65%, transparent 100%);
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.9);
+      pointer-events: none;
+      z-index: 24;
+      animation: shieldGuardRing 0.55s ease-out forwards;
+    }
+
+    /* トースト通知 */
+    @keyframes skillToastAnim {
+      0% { transform: translate(-50%, -18px) scale(0.92); opacity: 0; }
+      14% { transform: translate(-50%, 0) scale(1.03); opacity: 1; }
+      22% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+      84% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+      100% { transform: translate(-50%, -12px) scale(0.96); opacity: 0; }
+    }
+    .skill-toast-anim {
+      animation: skillToastAnim 3.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes parcelPop {
+      0% { transform: scale(0.35); opacity: 0.5; filter: brightness(1.6); }
+      55% { transform: scale(1.22); opacity: 1; filter: brightness(1.25); }
+      100% { transform: scale(1); opacity: 1; filter: brightness(1); }
+    }
+    .parcel-pop-fx {
+      animation: parcelPop 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .conveyor-stripe {
+      background: repeating-linear-gradient(
+        -45deg,
+        #1e293b,
+        #1e293b 9px,
+        #273449 9px,
+        #273449 18px
+      );
+      animation: moveBelt 1.5s linear infinite;
+    }
+    @keyframes moveBelt {
+      0% { background-position: 0 0; }
+      100% { background-position: 25px 25px; }
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.5); opacity: 0; }
+      70% { transform: scale(1.08); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .cargo-pop-in {
+      animation: popIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes truckArriveSlide {
+      0% { transform: translateX(115%); opacity: 0; }
+      18% { transform: translateX(0%); opacity: 1; }
+      82% { transform: translateX(0%); opacity: 1; }
+      100% { transform: translateX(-115%); opacity: 0; }
+    }
+    .truck-banner-anim {
+      animation: truckArriveSlide 1.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes warnPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.35); border-color: #f59e0b; }
+      50% { box-shadow: 0 0 14px 2px rgba(245, 158, 11, 0.65); border-color: #fbbf24; }
+    }
+    @keyframes dangerPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.45); border-color: #f43f5e; }
+      50% { box-shadow: 0 0 20px 3px rgba(244, 63, 94, 0.9); border-color: #fb7185; }
+    }
+    .staging-warn { animation: warnPulse 1.1s ease-in-out infinite; }
+    .staging-danger { animation: dangerPulse 0.6s ease-in-out infinite; }
+
+    @keyframes rowFlash {
+      0% { background-color: rgba(255, 255, 255, 0.95); transform: scaleY(1.06); }
+      50% { background-color: rgba(253, 224, 71, 0.85); }
+      100% { background-color: transparent; opacity: 0; transform: scaleY(0.15); }
+    }
+    .row-clear-fx {
+      animation: rowFlash 0.38s ease-out forwards;
+    }
+
+    @keyframes floatUp {
+      0% { transform: translate(-50%, 0) scale(0.92); opacity: 1; }
+      100% { transform: translate(-50%, -52px) scale(1.16); opacity: 0; }
+    }
+    .floating-score {
+      animation: floatUp 1.15s ease-out forwards;
+    }
+
+    @keyframes levelUpFlash {
+      0% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.9); border-color: #fde047; transform: scale(1); }
+      45% { box-shadow: 0 0 24px 6px rgba(251, 191, 36, 0.85); border-color: #fef08a; transform: scale(1.03); }
+      100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0); border-color: #475569; transform: scale(1); }
+    }
+    .level-up-glow {
+      animation: levelUpFlash 0.85s ease-out forwards;
+    }
+
+    @keyframes missionDoneGlow {
+      0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.7); }
+      50% { transform: scale(1.06); box-shadow: 0 0 14px 3px rgba(52, 211, 153, 0.65); }
+      100% { transform: scale(1); box-shadow: 0 0 6px 0 rgba(52, 211, 153, 0.3); }
+    }
+    .mission-chip-done {
+      animation: missionDoneGlow 0.6s ease-out forwards;
+    }
+
+    @keyframes confettiFall {
+      0% { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(340px) rotate(540deg); opacity: 0; }
+    }
+    .confetti-piece {
+      position: absolute;
+      width: 8px;
+      height: 12px;
+      border-radius: 2px;
+      animation: confettiFall linear forwards;
+      pointer-events: none;
+    }
+
+    @keyframes parcelActiveGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.5); }
+      50% { box-shadow: 0 0 14px 2px rgba(251, 191, 36, 0.85); }
+    }
+    .parcel-btn-active {
+      animation: parcelActiveGlow 1.1s ease-in-out infinite;
+    }
+
+    #drag-floating {
+      position: fixed;
+      pointer-events: none;
+      z-index: 9999;
+      transform: translate(-50%, -50%);
+      filter: drop-shadow(0 14px 22px rgba(0, 0, 0, 0.55));
+      will-change: left, top;
+    }
+
+    #touch-handle-guide {
+      position: fixed;
+      pointer-events: none;
+      z-index: 9998;
+      transform: translate(-50%, -50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      will-change: left, top;
+    }
+    #touch-guide-line {
+      position: absolute;
+      bottom: 50%;
+      width: 2px;
+      border-left: 2px dashed rgba(251, 191, 36, 0.8);
+      transform-origin: bottom center;
+    }
+    #touch-guide-dot {
+      width: 26px;
+      height: 26px;
+      border-radius: 9999px;
+      background: rgba(251, 191, 36, 0.22);
+      border: 2px solid rgba(253, 224, 71, 0.85);
+      box-shadow: 0 0 10px rgba(251, 191, 36, 0.5);
+    }
+
+    .touch-none { touch-action: none; }
+
+    .modal-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.5rem;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+    }
+    .modal-overlay.hidden { display: none !important; }
+    .modal-card {
+      width: 100%;
+      max-height: 90dvh;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+    }
+
+    .full-modal-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 8000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.75rem;
+      background: rgba(2, 6, 23, 0.84);
+      backdrop-filter: blur(6px);
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+    }
+    .full-modal-overlay.hidden { display: none !important; }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-center p-1.5 sm:p-3">
+
+  <div id="skill-toast-container" class="pointer-events-none fixed top-3 left-1/2 z-[10000] w-full max-w-sm px-3"></div>
+
+  <div class="w-full max-w-4xl flex flex-col gap-2">
+
+    <!-- トップHUD（v22バッジを大きく表示） -->
+    <header class="w-full bg-slate-800/90 backdrop-blur border border-slate-700 rounded-2xl px-2.5 sm:px-4 py-2 shadow-lg flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-cyan-400 via-sky-500 to-indigo-500 flex items-center justify-center text-lg sm:text-xl shadow">
+          ❄️
+        </div>
+        <div>
+          <h1 class="text-xs sm:text-base font-extrabold tracking-tight text-white leading-none flex items-center gap-1.5">
+            <span>仕分け＆配送パズル</span>
+            <span class="px-2 py-0.5 rounded-md bg-gradient-to-r from-cyan-300 via-emerald-300 to-amber-300 text-slate-950 font-extrabold text-xs sm:text-base leading-none shadow-sm">v22</span>
+          </h1>
+          <p class="text-[9px] sm:text-[11px] text-slate-400 mt-0.5">冷凍減給 -¥5/箱（最大-¥20）にマイルド調整！</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3">
+        <div class="text-right">
+          <div class="text-[9px] text-amber-300 font-bold leading-none">売上</div>
+          <div id="hud-money" class="text-base sm:text-xl font-extrabold text-emerald-400 leading-tight">¥0</div>
+        </div>
+        <div class="text-right hidden sm:block">
+          <div class="text-[9px] text-slate-400 font-bold leading-none">累計段数</div>
+          <div id="hud-total-lines" class="text-sm sm:text-base font-bold text-slate-200 leading-tight">0</div>
+        </div>
+
+        <button id="header-shop-btn" type="button" class="relative px-2.5 py-1.5 rounded-xl bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 font-extrabold text-[10px] sm:text-xs shadow-[0_2px_0_#b45309] active:translate-y-0.5 transition whitespace-nowrap flex items-center gap-1">
+          <span>🎓</span><span>スキル購入</span>
+          <span id="header-shop-badge" class="hidden absolute -top-1.5 -right-1.5 px-1 min-w-[16px] h-4 rounded-full bg-emerald-400 text-slate-950 text-[9px] font-extrabold flex items-center justify-center border border-slate-900">!</span>
+        </button>
+
+        <button id="mute-btn" class="px-2 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 border border-slate-500 text-[10px] sm:text-xs font-bold text-slate-100 transition active:scale-95">
+          🔊 ON
+        </button>
+      </div>
+    </header>
+
+    <!-- ステージ目標・ノルマバー -->
+    <section id="mission-bar" class="w-full bg-slate-800/95 border border-slate-600 rounded-2xl px-2.5 sm:px-4 py-2 shadow-lg flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <span id="stage-badge" class="px-2 py-1 rounded-lg bg-sky-500/20 border border-sky-400/60 text-sky-300 font-extrabold text-[10px] sm:text-xs whitespace-nowrap">
+          STAGE 1
+        </span>
+        <span id="stage-title" class="text-xs sm:text-sm font-extrabold text-white truncate">
+          朝の仕分け
+        </span>
+      </div>
+
+      <div class="flex-1 min-w-[140px] max-w-[300px] flex flex-col gap-0.5">
+        <div class="flex items-center justify-between text-[10px] sm:text-xs font-bold">
+          <span class="text-slate-300">メインノルマ</span>
+          <span id="main-norma-text" class="text-emerald-300">配送 0 / 6 段</span>
+        </div>
+        <div class="w-full h-2 sm:h-2.5 bg-slate-950 rounded-full overflow-hidden border border-slate-700">
+          <div id="main-norma-bar" class="h-full w-0 bg-gradient-to-r from-emerald-400 to-sky-400 transition-all duration-300"></div>
+        </div>
+      </div>
+
+      <div id="sub-mission-chip" class="px-2.5 py-1 rounded-xl border font-extrabold text-[10px] sm:text-xs flex items-center gap-1.5 whitespace-nowrap bg-slate-900/90 border-amber-500/50 text-amber-300 transition-colors">
+        <span id="sub-mission-icon">⬜</span>
+        <span id="sub-mission-text">軽トラ以上 0/1</span>
+      </div>
+    </section>
+
+    <!-- メインプレイフィールド：完全横並び -->
+    <main id="main-playfield">
+
+      <!-- 左：仕分けラック（3層背景＋強化演出）＆ 左下RPGパネル -->
+      <section id="rack-section" class="flex flex-col gap-1.5">
+        <div class="flex items-center justify-between px-1">
+          <span class="text-[10px] sm:text-xs font-extrabold text-slate-200 flex items-center gap-1 truncate">
+            <span>🏗️</span> 仕分けラック <span class="hidden sm:inline text-[10px] font-medium text-slate-400">(10×10)</span>
+          </span>
+          <span id="selected-hint" class="text-[9px] sm:text-[11px] font-bold text-amber-400 hidden truncate">
+            タップで配置
+          </span>
+        </div>
+
+        <div id="rack-wrapper" class="w-full aspect-square rounded-xl sm:rounded-2xl p-1 sm:p-2 bg-slate-800 border-2 border-slate-600 shadow-2xl touch-none">
+          <div id="rack-stage" class="w-full h-full rounded-lg sm:rounded-xl border border-slate-500/70">
+
+            <!-- Layer 1: 空・時間帯演出・倉庫・道路 -->
+            <div id="bg-scenery">
+              <div id="bg-sky" class="bg-sky theme-day">
+                <!-- 朝：斜めのサンビーム＆光の粒 -->
+                <div class="day-sunbeams">
+                  <div class="sunbeam left-6" style="animation-delay: 0s;"></div>
+                  <div class="sunbeam left-1/3" style="animation-delay: 1.8s; width: 64px;"></div>
+                  <div class="sunbeam right-12" style="animation-delay: 3.1s;"></div>
+                  <div class="day-mote top-12 left-10" style="animation-delay: 0s;"></div>
+                  <div class="day-mote top-24 left-1/3" style="animation-delay: 2.2s;"></div>
+                  <div class="day-mote top-16 right-16" style="animation-delay: 4.1s;"></div>
+                </div>
+
+                <!-- 夕：茜色シルエット光 -->
+                <div class="sunset-glow"></div>
+
+                <!-- 夜：星・月・夜露 -->
+                <div class="night-stars inset-0">
+                  <div class="star-dot w-1 h-1 top-5 left-6" style="animation-delay: 0.2s;"></div>
+                  <div class="star-dot w-1.5 h-1.5 top-10 left-20" style="animation-delay: 1.1s;"></div>
+                  <div class="star-dot w-1 h-1 top-6 left-1/2" style="animation-delay: 0.7s;"></div>
+                  <div class="star-dot w-1 h-1 top-14 left-1/3" style="animation-delay: 1.9s;"></div>
+                  <div class="star-dot w-1.5 h-1.5 top-18 right-24" style="animation-delay: 0.4s;"></div>
+                  <div class="star-dot w-1 h-1 top-24 left-12" style="animation-delay: 1.5s;"></div>
+                  <div class="star-dot w-1 h-1 top-8 right-32" style="animation-delay: 2.2s;"></div>
+                </div>
+                <div class="night-moon"></div>
+                <div class="night-dew left-8 top-0" style="animation-delay: 0s;"></div>
+                <div class="night-dew left-1/3 top-0" style="animation-delay: 0.9s;"></div>
+                <div class="night-dew right-16 top-0" style="animation-delay: 1.6s;"></div>
+
+                <!-- 流れる雲 -->
+                <div class="cloud w-12 h-5 sm:w-16 sm:h-6 top-4 left-4"></div>
+                <div class="cloud w-16 h-6 sm:w-24 sm:h-8 top-8 right-6" style="animation-duration: 36s;"></div>
+                <div class="cloud w-10 h-4 sm:w-14 sm:h-5 top-16 left-1/3 opacity-60" style="animation-duration: 22s;"></div>
+
+                <div class="warehouse-silhouette"></div>
+
+                <!-- 夜：倉庫の窓明かり＆非常灯点滅 -->
+                <div class="night-warehouse-lights">
+                  <div class="wh-window bottom-3 left-[10%]"></div>
+                  <div class="wh-window bottom-3 left-[26%]" style="animation-delay: 1.4s;"></div>
+                  <div class="wh-window bottom-5 left-[64%]" style="animation-delay: 0.6s;"></div>
+                  <div class="wh-window bottom-3 left-[74%]" style="animation-delay: 2.1s;"></div>
+                  <div class="wh-emergency-lamp bottom-6 left-[40%]"></div>
+                  <div class="wh-emergency-lamp bottom-6 right-[18%]" style="animation-delay: 0.55s;"></div>
+                </div>
+              </div>
+              <div id="bg-road" class="bg-road">
+                <div class="road-dashes"></div>
+              </div>
+            </div>
+
+            <!-- 冷凍品がある間のうっすら冷気（白いもや） -->
+            <div id="cold-mist-layer"></div>
+
+            <!-- Layer 2: 配送車両アニメーション -->
+            <div id="vehicle-layer"></div>
+
+            <!-- Layer 3: 半透明10x10グリッド -->
+            <div id="rack-grid" class="grid grid-cols-10 grid-rows-10 touch-none"></div>
+
+            <!-- エフェクトレイヤー -->
+            <div id="fx-layer" class="pointer-events-none absolute inset-0 z-20 overflow-hidden"></div>
+
+            <!-- 感電（スタン）オーバーレイ -->
+            <div id="shock-stun-overlay" class="hidden absolute inset-0 z-25 shock-overlay-active flex flex-col items-center justify-center p-3 text-center">
+              <div class="text-4xl sm:text-5xl shock-jitter-fx drop-shadow-[0_0_14px_rgba(255,255,255,0.95)]">⚡</div>
+              <div class="text-sm sm:text-lg font-extrabold text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)] mt-1 tracking-wide">
+                ⚡ 感電中… 操作不能！
+              </div>
+              <div id="shock-time-text" class="text-xs sm:text-sm font-extrabold text-yellow-300 mt-0.5 drop-shadow">1.8s</div>
+              <div class="w-4/5 max-w-[195px] h-2.5 bg-slate-950/90 rounded-full overflow-hidden border-2 border-sky-200 mt-1.5 shadow-[0_0_12px_rgba(56,189,248,0.85)]">
+                <div id="shock-time-bar" class="h-full w-full bg-gradient-to-r from-yellow-300 via-sky-300 to-blue-500"></div>
+              </div>
+              <div class="text-[9px] sm:text-[10px] font-bold text-sky-100 mt-1 drop-shadow">※ 入荷タイマーは進行中！</div>
+            </div>
+
+            <!-- スタート画面オーバーレイ（v22大きく表示＆スタートボタン上部配置） -->
+            <div id="start-overlay" class="modal-overlay bg-slate-900/92 backdrop-blur-sm text-center">
+              <div class="modal-card flex flex-col items-center justify-center p-2 sm:p-4">
+                <div class="text-xl sm:text-3xl mb-0.5 leading-none">🚛❄️⚡</div>
+                <h2 class="text-sm sm:text-xl font-extrabold text-white mb-1 leading-tight flex flex-wrap items-center justify-center gap-1.5">
+                  <span>仕分け＆配送パズル</span>
+                  <span class="px-2.5 py-0.5 rounded-lg bg-gradient-to-r from-cyan-300 via-emerald-300 to-amber-300 text-slate-950 font-extrabold text-base sm:text-2xl leading-none shadow">v22</span>
+                </h2>
+
+                <div id="save-resume-badge" class="hidden mb-1.5 px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/60 text-emerald-300 text-[9px] sm:text-xs font-extrabold">
+                  💾 続きから（Lv.1 / ¥0）
+                </div>
+
+                <button id="start-btn" class="w-full max-w-[225px] px-5 py-2.5 sm:py-3 mb-1.5 rounded-xl bg-gradient-to-b from-emerald-400 to-emerald-600 hover:from-emerald-300 hover:to-emerald-500 text-slate-950 font-extrabold text-sm sm:text-base shadow-[0_3px_0_#047857] active:translate-y-0.5 transition">
+                  ゲームスタート！
+                </button>
+
+                <button id="start-delete-save-btn" class="hidden w-full max-w-[225px] px-3 py-1 mb-2 rounded-lg bg-slate-800 hover:bg-rose-950 border border-rose-500/50 text-rose-300 font-bold text-[9px] sm:text-[11px] transition">
+                  🗑 セーブデータリセット
+                </button>
+
+                <ul class="w-full max-w-[265px] bg-slate-800/95 border border-slate-700 rounded-xl px-2.5 py-1.5 text-left text-[9px] sm:text-[11px] text-slate-200 space-y-0.5 leading-snug">
+                  <li>・<span class="text-rose-300 font-bold">ワレ物(T)</span>：配置時に 90%破損 / -¥300</li>
+                  <li>・<span class="text-sky-300 font-bold">電気荷物(Z)</span>：配置時に 60%感電 / 1.8s停止</li>
+                  <li>・<span class="text-cyan-300 font-bold">冷凍品(L)</span>：20秒ごとに -¥5/箱（最大-¥20）</li>
+                  <li>・<span class="text-amber-300 font-bold">研修ショップ</span>で3大スキル購入＆自動セーブ</li>
+                </ul>
+              </div>
+            </div>
+
+            <!-- ステージクリア画面 -->
+            <div id="clear-overlay" class="hidden modal-overlay bg-slate-900/92 backdrop-blur-sm text-center">
+              <div class="modal-card flex flex-col items-center justify-center p-2 sm:p-4">
+                <div class="text-2xl sm:text-3xl mb-0.5 animate-bounce leading-none">🎉</div>
+                <h2 class="text-base sm:text-2xl font-extrabold text-amber-300 mb-0.5 tracking-wide">SHIFT CLEAR!</h2>
+                <div id="clear-stage-name" class="text-[10px] sm:text-sm font-bold text-sky-300 mb-2">STAGE 1 朝の仕分け 完了</div>
+
+                <div class="w-full max-w-[225px] bg-slate-800 border border-slate-600 rounded-xl p-2 sm:p-2.5 mb-2.5 space-y-1 text-[10px] sm:text-xs">
+                  <div class="flex justify-between text-slate-300">
+                    <span>現在の売上</span>
+                    <span id="clear-current-money" class="font-bold text-white">¥0</span>
+                  </div>
+                  <div class="flex justify-between text-amber-300 border-t border-slate-700 pt-1">
+                    <span>シフト完了ボーナス</span>
+                    <span id="clear-bonus" class="font-extrabold">+¥300</span>
+                  </div>
+                </div>
+
+                <button id="next-stage-btn" class="w-full max-w-[210px] px-5 py-2 sm:py-2.5 rounded-xl bg-gradient-to-b from-emerald-400 to-emerald-600 hover:from-emerald-300 hover:to-emerald-500 text-slate-950 font-extrabold text-xs sm:text-sm shadow-[0_3px_0_#047857] active:translate-y-0.5 transition">
+                  次のシフトへ進む ▶
+                </button>
+              </div>
+            </div>
+
+            <!-- ゲームオーバー画面 -->
+            <div id="gameover-overlay" class="hidden modal-overlay bg-slate-950/92 backdrop-blur-sm text-center">
+              <div class="modal-card flex flex-col items-center justify-center p-2 sm:p-4">
+                <div class="text-2xl sm:text-3xl mb-0.5 leading-none">🚨</div>
+                <h2 class="text-sm sm:text-xl font-extrabold text-rose-400 mb-0.5">集積場オーバーフロー！</h2>
+                <p class="text-[9px] sm:text-xs text-slate-300 mb-1.5">※ Lv・売上・スキルは自動セーブ済み！</p>
+
+                <div class="w-full max-w-[220px] bg-slate-800 border border-slate-700 rounded-xl p-2 sm:p-2.5 mb-2.5">
+                  <div class="text-[9px] sm:text-[10px] text-slate-400 font-bold">到達 S<span id="final-stage">1</span> / Lv.<span id="final-lv">1</span></div>
+                  <div id="final-money" class="text-base sm:text-2xl font-extrabold text-emerald-400 mb-1">¥0</div>
+                  <div class="grid grid-cols-2 gap-1 text-[9px] sm:text-xs">
+                    <div class="bg-slate-900 rounded-lg py-0.5 px-1.5 flex justify-between"><span>🚲</span><span id="final-bike" class="font-bold text-emerald-400">0</span></div>
+                    <div class="bg-slate-900 rounded-lg py-0.5 px-1.5 flex justify-between"><span>🚗</span><span id="final-car" class="font-bold text-sky-400">0</span></div>
+                    <div class="bg-slate-900 rounded-lg py-0.5 px-1.5 flex justify-between"><span>🚚</span><span id="final-truck" class="font-bold text-amber-400">0</span></div>
+                    <div class="bg-slate-900 rounded-lg py-0.5 px-1.5 flex justify-between"><span>✈️</span><span id="final-plane" class="font-bold text-rose-400">0</span></div>
+                  </div>
+                </div>
+
+                <button id="restart-btn" class="w-full max-w-[215px] px-5 py-2 sm:py-2.5 rounded-xl bg-gradient-to-b from-amber-400 to-orange-500 text-slate-950 font-extrabold text-xs sm:text-sm shadow-[0_3px_0_#b45309] active:translate-y-0.5 transition">
+                  このシフトから再挑戦！
+                </button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- 左下：RPGステータスダッシュボード（3大ギミック表示対応） -->
+        <div id="rpg-panel" class="w-full bg-slate-800/95 border-2 border-slate-600 rounded-xl sm:rounded-2xl p-2 sm:p-2.5 shadow-xl transition-colors">
+          <div class="flex items-center justify-between gap-1.5 mb-1">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="px-1.5 py-0.5 rounded-md bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-extrabold text-[10px] sm:text-xs whitespace-nowrap shadow-sm">
+                Lv.<span id="rpg-lv">1</span>
+              </span>
+              <span id="rpg-rank" class="text-[10px] sm:text-xs font-extrabold text-amber-200 truncate">
+                バイト見習い
+              </span>
+            </div>
+            <span id="rpg-exp-text" class="text-[9px] sm:text-[10px] font-bold text-sky-300 whitespace-nowrap">
+              EXP 0/220
+            </span>
+          </div>
+
+          <div class="w-full h-1.5 sm:h-2 bg-slate-950 rounded-full overflow-hidden border border-slate-700 mb-1.5">
+            <div id="rpg-exp-bar" class="h-full w-0 bg-gradient-to-r from-sky-400 via-indigo-400 to-amber-300 transition-all duration-300"></div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-1 text-[9px] sm:text-[10px] mb-1">
+            <div class="bg-slate-900/80 border border-slate-700 rounded-lg px-1.5 py-1 flex items-center justify-between">
+              <span class="text-slate-400 font-bold">売上倍率</span>
+              <span id="rpg-mult" class="font-extrabold text-emerald-400">×1.0</span>
+            </div>
+            <div class="bg-slate-900/80 border border-slate-700 rounded-lg px-1.5 py-1 flex items-center justify-between">
+              <span class="text-slate-400 font-bold">小包単価</span>
+              <span id="rpg-parcel-cost" class="font-extrabold text-amber-300">¥250</span>
+            </div>
+          </div>
+
+          <!-- 3大ギミック状況（🍷破損 / ⚡感電 / ❄冷凍） -->
+          <div class="grid grid-cols-3 gap-1 text-[8px] sm:text-[9px] mb-1.5">
+            <div class="bg-rose-950/60 border border-rose-500/55 rounded-lg px-1 py-1 text-center">
+              <div class="font-bold text-rose-200">🍷破損</div>
+              <div id="rpg-fragile-rate" class="font-extrabold text-rose-400 text-[10px]">90%</div>
+              <div id="rpg-fragile-sub" class="text-[7px] text-rose-200/80 leading-none">-¥300</div>
+            </div>
+            <div class="bg-sky-950/60 border border-sky-400/55 rounded-lg px-1 py-1 text-center">
+              <div class="font-bold text-sky-200">⚡感電</div>
+              <div id="rpg-electric-rate" class="font-extrabold text-sky-300 text-[10px]">60%</div>
+              <div id="rpg-electric-sub" class="text-[7px] text-sky-200/80 leading-none">1.8s停止</div>
+            </div>
+            <div class="bg-cyan-950/60 border border-cyan-400/55 rounded-lg px-1 py-1 text-center">
+              <div class="font-bold text-cyan-200">❄冷凍</div>
+              <div id="rpg-frozen-rate" class="font-extrabold text-cyan-300 text-[10px]">20.0s</div>
+              <div id="rpg-frozen-sub" class="text-[7px] text-cyan-200/80 leading-none">-¥5/上限20</div>
+            </div>
+          </div>
+
+          <div class="flex gap-1.5">
+            <button id="rpg-shop-btn" type="button" class="relative flex-1 py-1.5 px-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-extrabold text-[10px] sm:text-xs shadow active:scale-[0.98] transition flex items-center justify-center gap-1">
+              <span>🎓</span><span>スキル購入</span>
+              <span id="rpg-shop-badge" class="hidden absolute -top-1.5 -right-1 px-1 min-w-[15px] h-[15px] rounded-full bg-emerald-400 text-slate-950 text-[8px] font-extrabold flex items-center justify-center border border-slate-900">!</span>
+            </button>
+            <button id="rpg-reset-btn" type="button" class="px-2 py-1.5 rounded-xl bg-slate-700 hover:bg-rose-900/80 border border-slate-500 text-slate-200 font-bold text-[9px] sm:text-[10px] transition whitespace-nowrap" title="セーブデータリセット">
+              🗑
+            </button>
+          </div>
+        </div>
+
+        <!-- モバイル用配送カウンター -->
+        <div class="flex md:hidden items-center justify-around bg-slate-800/90 rounded-xl py-1 px-2 border border-slate-700 text-[10px] font-bold">
+          <span>🚲<span id="mob-bike" class="text-emerald-400 ml-0.5">0</span></span>
+          <span>🚗<span id="mob-car" class="text-sky-400 ml-0.5">0</span></span>
+          <span>🚚<span id="mob-truck" class="text-amber-400 ml-0.5">0</span></span>
+          <span>✈️<span id="mob-plane" class="text-rose-400 ml-0.5">0</span></span>
+        </div>
+      </section>
+
+      <!-- 右：集積場（最大10スロット：2x5グリッド）＆ 小包ツール -->
+      <aside id="dock-section" class="flex flex-col gap-1.5">
+        <div id="staging-panel" class="relative overflow-hidden bg-slate-800/95 border-2 border-slate-600 rounded-xl sm:rounded-2xl p-2 sm:p-3 shadow-xl transition-colors">
+
+          <div id="truck-banner-layer" class="pointer-events-none absolute inset-x-0 top-10 z-20 flex justify-center overflow-hidden px-1"></div>
+
+          <div class="flex items-center justify-between gap-1 mb-1">
+            <div class="flex items-center gap-1 min-w-0">
+              <span class="text-sm sm:text-base">🏭</span>
+              <span class="text-[11px] sm:text-sm font-extrabold text-white truncate">集積場</span>
+              <span id="pace-badge" class="px-1.5 py-0.5 rounded-md text-[8px] sm:text-[10px] font-extrabold border whitespace-nowrap bg-rose-500/20 text-rose-300 border-rose-500/50">
+                積極
+              </span>
+            </div>
+            <span id="capacity-text" class="px-1.5 py-0.5 rounded-md bg-slate-900 text-emerald-400 border border-slate-700 text-[10px] sm:text-xs font-extrabold whitespace-nowrap">
+              0 / 10
+            </span>
+          </div>
+
+          <div class="w-full h-1.5 sm:h-2 bg-slate-950 rounded-full overflow-hidden mb-1.5 border border-slate-700">
+            <div id="capacity-bar" class="h-full w-0 bg-emerald-500 transition-all duration-300"></div>
+          </div>
+
+          <div class="mb-1.5">
+            <div class="flex justify-between text-[9px] sm:text-[11px] font-bold mb-0.5">
+              <span class="text-slate-300 truncate">🚛 入荷まで</span>
+              <span id="timer-text" class="text-amber-300">8.2s</span>
+            </div>
+            <div class="w-full h-1.5 sm:h-2 bg-slate-950 rounded-full overflow-hidden border border-slate-700">
+              <div id="timer-bar" class="h-full w-full bg-gradient-to-r from-sky-400 via-amber-400 to-rose-400 transition-none"></div>
+            </div>
+          </div>
+
+          <div id="last-truck-log" class="mb-1.5 px-2 py-1 rounded-lg bg-slate-900/80 border border-slate-700 text-[9px] sm:text-[11px] font-bold text-slate-300 text-center truncate">
+            🚛 トラック待機中…
+          </div>
+
+          <div id="staging-grid" class="conveyor-stripe rounded-lg sm:rounded-xl p-1 sm:p-1.5 border border-slate-600 grid grid-cols-2 gap-1 sm:gap-1.5 touch-none"></div>
+
+          <div class="mt-2 pt-2 border-t border-slate-700">
+            <button id="parcel-btn" type="button" class="w-full touch-none flex items-center justify-between gap-1.5 px-2 sm:px-3 py-2 rounded-xl border-2 font-extrabold transition cursor-grab active:cursor-grabbing bg-slate-700 border-slate-600 text-slate-400">
+              <span class="flex items-center gap-1.5 min-w-0">
+                <span class="w-6 h-6 sm:w-7 sm:h-7 shrink-0 rounded-md overflow-hidden shadow-sm" id="parcel-btn-icon"></span>
+                <span class="text-[10px] sm:text-xs truncate">小包(1マス埋め)</span>
+              </span>
+              <span id="parcel-price-tag" class="text-[10px] sm:text-xs px-1.5 py-0.5 rounded-md bg-slate-900/60 whitespace-nowrap">¥250</span>
+            </button>
+            <div id="parcel-subhint" class="text-[8px] sm:text-[10px] text-slate-400 text-center mt-1 truncate">
+              ドラッグ or タップして空きマスへ
+            </div>
+          </div>
+
+          <div class="mt-1.5 flex items-center justify-between gap-1 text-[9px] sm:text-[10px] text-slate-400">
+            <span class="truncate">荷物: タップ回転 / 移動配置</span>
+            <button id="rotate-selected-btn" class="hidden shrink-0 px-2 py-0.5 rounded-md bg-sky-600 hover:bg-sky-500 text-white font-bold text-[9px] sm:text-[10px] active:scale-95">
+              ↻ 回転
+            </button>
+          </div>
+        </div>
+      </aside>
+
+    </main>
+  </div>
+
+  <!-- 研修ショップ（スキル購入）モーダル -->
+  <div id="shop-modal" class="hidden full-modal-overlay">
+    <div class="w-full max-w-lg max-h-[90dvh] overflow-y-auto bg-slate-900 border-2 border-amber-400/70 rounded-2xl p-3 sm:p-4 shadow-2xl flex flex-col gap-2.5" style="-webkit-overflow-scrolling: touch;">
+      <div class="flex items-start justify-between gap-2 border-b border-slate-700 pb-2">
+        <div>
+          <h2 class="text-base sm:text-lg font-extrabold text-amber-300 flex items-center gap-1.5">
+            <span>🎓</span><span>研修ショップ（スキル購入）</span>
+          </h2>
+          <p class="text-[10px] sm:text-xs text-slate-400 mt-0.5">
+            ※ ショップ中は一時停止中。必要Lvと売上の両方が必要です。
+          </p>
+        </div>
+        <button id="close-shop-btn" type="button" class="shrink-0 w-8 h-8 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-extrabold text-sm flex items-center justify-center transition">
+          ✕
+        </button>
+      </div>
+
+      <button id="shop-top-resume-btn" type="button" class="w-full py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm transition">
+        ゲームに戻る ▶
+      </button>
+
+      <div class="grid grid-cols-4 gap-1 bg-slate-800/90 border border-slate-700 rounded-xl p-2 text-center text-[10px]">
+        <div>
+          <div class="text-slate-400 font-bold text-[8px]">Lv / 売上</div>
+          <div id="shop-cur-lv" class="font-extrabold text-amber-300 text-[10px] sm:text-xs">Lv.1</div>
+          <div id="shop-cur-money" class="font-extrabold text-emerald-400 text-[10px]">¥0</div>
+        </div>
+        <div>
+          <div class="text-slate-400 font-bold text-[8px]">🍷破損率</div>
+          <div id="shop-cur-break" class="font-extrabold text-rose-400 text-xs sm:text-sm mt-1">90%</div>
+        </div>
+        <div>
+          <div class="text-slate-400 font-bold text-[8px]">⚡感電率</div>
+          <div id="shop-cur-shock" class="font-extrabold text-sky-300 text-xs sm:text-sm mt-1">60%</div>
+        </div>
+        <div>
+          <div class="text-slate-400 font-bold text-[8px]">❄冷凍間隔</div>
+          <div id="shop-cur-freeze" class="font-extrabold text-cyan-300 text-xs sm:text-sm mt-1">20.0s</div>
+        </div>
+      </div>
+
+      <div id="shop-skills-list" class="flex flex-col gap-2"></div>
+
+      <div class="flex items-center justify-between gap-2 border-t border-slate-700 pt-2">
+        <button id="shop-reset-data-btn" type="button" class="px-3 py-1.5 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-500/60 text-rose-300 font-extrabold text-[10px] sm:text-xs transition">
+          🗑 セーブデータリセット
+        </button>
+        <button id="shop-resume-btn" type="button" class="px-4 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm transition">
+          閉じる
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- データリセット確認用カスタムモーダル（alert/confirm不使用） -->
+  <div id="confirm-reset-modal" class="hidden full-modal-overlay" style="z-index: 9000;">
+    <div class="w-full max-w-xs max-h-[90dvh] overflow-y-auto bg-slate-900 border-2 border-rose-500/80 rounded-2xl p-4 shadow-2xl text-center">
+      <div class="text-3xl mb-1">⚠️</div>
+      <h3 class="text-base font-extrabold text-white mb-1">セーブデータを削除しますか？</h3>
+      <p class="text-xs text-slate-300 mb-4 leading-relaxed">
+        Lv・売上・購入済みスキル・累計段数がすべて消去され、最初からやり直しになります。
+      </p>
+      <div class="flex gap-2">
+        <button id="cancel-reset-btn" type="button" class="flex-1 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-extrabold text-xs transition">
+          キャンセル
+        </button>
+        <button id="confirm-reset-btn" type="button" class="flex-1 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs transition">
+          削除する
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ドラッグ中のフローティングゴースト -->
+  <div id="drag-floating" class="hidden"></div>
+
+  <!-- タッチドラッグ時のつまみポイントガイド -->
+  <div id="touch-handle-guide" class="hidden">
+    <div id="touch-guide-line"></div>
+    <div id="touch-guide-dot"></div>
+  </div>
+
+  <script>
+    /**
+     * 仕分け＆配送パズル v22
+     * ・冷凍品（Lブロック）の凍結減給をマイルドに調整！
+     *   - 初期状態：20.0sごと ／ 隣接1マスにつき -¥5 ／ 1回の発動で最大 -¥20
+     *   - 保温シート（Lv.4 / ¥8,000）：20.0s → 28.0s（+8.0s）＆ 減給 -¥4 / 最大 -¥15
+     *   - 急速保冷コンテナ（Lv.9 / ¥30,000）：28.0s → 40.0s（+12.0s）＆ 減給 -¥2 / 最大 -¥8
+     *   - 冷凍マスター（Lv.14 / ¥80,000）：凍結減給 無効（¥0）＆ 保冷ボーナス +¥120
+     * ・v21までの全機能（3大ギミック、背景演出強化、研修ショップ、自動セーブ＆引き継ぎ、スマホオフセット＆フリーズ対策）を継承
+     */
+    const SAVE_KEY = 'delivery_puzzle_v22_save';
+    const PREV_SAVE_KEYS = [
+      'delivery_puzzle_v21_save',
+      'delivery_puzzle_v20_save',
+      'delivery_puzzle_v19_save',
+      'delivery_puzzle_v18_save'
+    ];
+    const GRID_SIZE = 10;
+    const MAX_STAGING = 10;
+    const BASE_PARCEL_COST = 250;
+    const INITIAL_ARRIVAL_INTERVAL = 8200;
+
+    // 研修ショップのスキル定義（3大系統）
+    const SKILLS = [
+      // ワレ物保護スキル
+      {
+        id: 'cushion', category: 'fragile', name: '緩衝材の扱い方',
+        reqLv: 5, cost: 10000, breakReduce: 0.15, penaltyReduce: 50, carefulBonus: 0,
+        desc: 'ワレ物破損率 -15%（90%→75%）＆ 減給 -¥50 軽減'
+      },
+      {
+        id: 'careful', category: 'fragile', name: '慎重な手さばき',
+        reqLv: 8, cost: 25000, breakReduce: 0.20, penaltyReduce: 50, carefulBonus: 0,
+        desc: 'ワレ物破損率 -20%（75%→55%）＆ 減給 -¥50 軽減'
+      },
+      {
+        id: 'precision_pro', category: 'fragile', name: '精密機器プロ',
+        reqLv: 12, cost: 50000, breakReduce: 0.25, penaltyReduce: 100, carefulBonus: 40,
+        desc: '破損率 -25%（55%→30%）＆ 減給 -¥100 ＆ 丁寧ボーナス +¥40'
+      },
+      {
+        id: 'fragile_master', category: 'fragile', name: 'ワレ物マスター',
+        reqLv: 16, cost: 100000, breakReduce: 0.30, penaltyReduce: 100, carefulBonus: 80,
+        desc: '破損率 0%！＆ 丁寧配送ボーナス +¥80'
+      },
+      // 電気絶縁スキル
+      {
+        id: 'rubber_gloves', category: 'electric', name: 'ゴム手袋の装着',
+        reqLv: 3, cost: 5000, shockReduce: 0.20, stunReduce: 0.5, safeBonus: 0,
+        desc: '感電率 -20% ＆ 硬直時間 -0.5s 短縮'
+      },
+      {
+        id: 'insulation_suit', category: 'electric', name: '絶縁ブーツ＆作業服',
+        reqLv: 7, cost: 20000, shockReduce: 0.25, stunReduce: 0.6, safeBonus: 0,
+        desc: '感電率 -25% ＆ 硬直時間 -0.6s 短縮'
+      },
+      {
+        id: 'electrician_license', category: 'electric', name: '電気工事士ライセンス',
+        reqLv: 13, cost: 60000, shockReduce: 0.15, stunReduce: 0.7, safeBonus: 50,
+        desc: '感電率 0% ＆ 硬直ゼロ ＆ 安全取扱 +¥50'
+      },
+      // v22調整: 冷凍対策スキル（初期 -¥5/箱・最大 -¥20 ベース）
+      {
+        id: 'thermal_sheet', category: 'frozen', name: '保温シート',
+        reqLv: 4, cost: 8000, intervalAdd: 8.0, setPerCell: 4, setMaxPenalty: 15, freezeBonus: 0,
+        desc: '冷凍間隔 +8.0s（20s→28s）＆ 凍結減給 -¥4 / 最大 -¥15'
+      },
+      {
+        id: 'rapid_cooler', category: 'frozen', name: '急速保冷コンテナ',
+        reqLv: 9, cost: 30000, intervalAdd: 12.0, setPerCell: 2, setMaxPenalty: 8, freezeBonus: 0,
+        desc: '冷凍間隔 +12.0s（28s→40s）＆ 凍結減給 -¥2 / 最大 -¥8'
+      },
+      {
+        id: 'frozen_master', category: 'frozen', name: '冷凍マスター',
+        reqLv: 14, cost: 80000, intervalAdd: 0, setPerCell: 0, setMaxPenalty: 0, freezeBonus: 120,
+        desc: '凍結減給 無効（¥0）！＆ 保冷ボーナス +¥120'
+      }
+    ];
+
+    function getTouchOffsetY(pointerType) {
+      if (pointerType !== 'touch') return 0;
+      const w = Number.isFinite(window.innerWidth) ? window.innerWidth : 390;
+      if (w < 380) return 54;
+      if (w < 640) return 60;
+      return 64;
+    }
+
+    function getRankTitle(lv) {
+      if (lv >= 16) return '伝説の物流マスター';
+      if (lv >= 14) return '特級冷凍＆電気主任';
+      if (lv >= 10) return '物流センター長';
+      if (lv >= 7)  return 'ベテラン配車係';
+      if (lv >= 4)  return '倉庫主任';
+      if (lv >= 2)  return '一人前の仕分け人';
+      return 'バイト見習い';
+    }
+
+    function getSalesMultiplier(lv) { return 1 + (lv - 1) * 0.1; }
+    function getCurrentParcelCost(lv) { return lv < 3 ? BASE_PARCEL_COST : BASE_PARCEL_COST - Math.min(100, (lv - 2) * 20); }
+    function getExpToNext(lv) { return Math.round(220 + (lv - 1) * 140 + Math.pow(lv - 1, 2) * 22); }
+
+    function getFragileStats() {
+      let breakChance = 0.90, penalty = 300, carefulBonus = 0;
+      SKILLS.forEach(s => {
+        if (s.category === 'fragile' && purchasedSkills.includes(s.id)) {
+          breakChance -= s.breakReduce;
+          penalty -= s.penaltyReduce;
+          if (s.carefulBonus > carefulBonus) carefulBonus = s.carefulBonus;
+        }
+      });
+      return { breakChance: Math.max(0, Math.round(breakChance * 100) / 100), penalty: Math.max(0, penalty), carefulBonus };
+    }
+
+    function getElectricStats() {
+      let shockChance = 0.60, stunSec = 1.8, safeBonus = 0, hasAnyElectricSkill = false;
+      SKILLS.forEach(s => {
+        if (s.category === 'electric' && purchasedSkills.includes(s.id)) {
+          hasAnyElectricSkill = true;
+          shockChance -= s.shockReduce;
+          stunSec -= s.stunReduce;
+          if (s.safeBonus > safeBonus) safeBonus = s.safeBonus;
+        }
+      });
+      return { shockChance: Math.max(0, Math.round(shockChance * 100) / 100), stunSec: Math.max(0, Math.round(stunSec * 10) / 10), safeBonus, hasAnyElectricSkill };
+    }
+
+    // v22: 冷凍品スキルパラメータ算出（初期 -¥5/箱・1回最大 -¥20）
+    function getFrozenStats() {
+      let intervalSec = 20.0;
+      let perCell = 5;
+      let maxPenalty = 20;
+      let freezeBonus = 0;
+      let isImmune = false;
+      SKILLS.forEach(s => {
+        if (s.category === 'frozen' && purchasedSkills.includes(s.id)) {
+          intervalSec += s.intervalAdd;
+          perCell = Math.min(perCell, s.setPerCell);
+          maxPenalty = Math.min(maxPenalty, s.setMaxPenalty);
+          if (s.freezeBonus > freezeBonus) freezeBonus = s.freezeBonus;
+          if (s.id === 'frozen_master') isImmune = true;
+        }
+      });
+      if (isImmune) {
+        perCell = 0;
+        maxPenalty = 0;
+      }
+      return { intervalSec, perCell, maxPenalty, freezeBonus, isImmune };
+    }
+
+    function getStageConfig(stageNum) {
+      if (stageNum === 1) {
+        return {
+          num: 1, title: '朝の仕分け', theme: 'day',
+          badgeCls: 'bg-sky-500/20 border-sky-400/60 text-sky-300',
+          targetLines: 6, subLabel: '軽トラ以上', subMinTier: 2, subTarget: 1,
+          bonus: 300, intervalMs: INITIAL_ARRIVAL_INTERVAL
+        };
+      }
+      if (stageNum === 2) {
+        return {
+          num: 2, title: '夕方のピーク', theme: 'sunset',
+          badgeCls: 'bg-orange-500/20 border-orange-400/60 text-orange-300',
+          targetLines: 10, subLabel: 'トラック', subMinTier: 3, subTarget: 1,
+          bonus: 400, intervalMs: Math.max(5200, INITIAL_ARRIVAL_INTERVAL - 700)
+        };
+      }
+      if (stageNum === 3) {
+        return {
+          num: 3, title: '深夜の緊急便', theme: 'night',
+          badgeCls: 'bg-indigo-500/20 border-indigo-400/60 text-indigo-300',
+          targetLines: 12, subLabel: '空輸', subMinTier: 2, subTarget: 1,
+          bonus: 500, intervalMs: Math.max(5000, INITIAL_ARRIVAL_INTERVAL - 1200)
+        };
+      }
+      const themes = ['night', 'sunset', 'day'];
+      const theme = themes[(stageNum - 4) % themes.length];
+      const needPlane = stageNum % 2 === 1;
+      return {
+        num: stageNum, title: `延長シフト ${stageNum - 3}`, theme,
+        badgeCls: theme === 'night'
+          ? 'bg-indigo-500/20 border-indigo-400/60 text-indigo-300'
+          : theme === 'sunset'
+            ? 'bg-orange-500/20 border-orange-400/60 text-orange-300'
+            : 'bg-sky-500/20 border-sky-400/60 text-sky-300',
+        targetLines: 12 + (stageNum - 3) * 4,
+        subLabel: needPlane ? '空輸' : 'トラック',
+        subMinTier: needPlane ? 4 : 3, subTarget: 1,
+        bonus: 500 + (stageNum - 3) * 100,
+        intervalMs: Math.max(4600, INITIAL_ARRIVAL_INTERVAL - 1200 - (stageNum - 3) * 250)
+      };
+    }
+
+    /**
+     * 荷物絵柄SVG（外部画像ゼロ）
+     */
+    function getCargoSVG(key) {
+      switch (key) {
+        case 'I':
+          return `<svg class="cargo-svg" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg">
+            <rect x="0.5" y="0.5" width="35" height="35" rx="4" fill="#c28e5c" stroke="#7c4f24" stroke-width="1.8"/>
+            <path d="M2 5 L34 5" stroke="rgba(255,255,255,0.35)" stroke-width="2" stroke-linecap="round"/>
+            <rect x="1" y="14.5" width="34" height="7" fill="#e6c496" opacity="0.92"/>
+            <line x1="1" y1="18" x2="35" y2="18" stroke="#a67442" stroke-width="0.9" stroke-dasharray="3 2"/>
+            <rect x="20" y="23" width="12" height="7" rx="1" fill="#f8fafc" stroke="#94a3b8" stroke-width="0.6"/>
+            <g fill="#1e293b">
+              <rect x="21.5" y="24.5" width="1.2" height="4"/>
+              <rect x="23.5" y="24.5" width="0.8" height="4"/>
+              <rect x="25.2" y="24.5" width="1.6" height="4"/>
+              <rect x="27.8" y="24.5" width="1.2" height="4"/>
+            </g>
+          </svg>`;
+        case 'O':
+          return `<svg class="cargo-svg" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg">
+            <rect x="0.5" y="0.5" width="35" height="35" rx="4" fill="#e8c89e" stroke="#a67c52" stroke-width="1.8"/>
+            <rect x="14.5" y="1" width="7" height="34" fill="#f6e3c5" opacity="0.9"/>
+            <rect x="1" y="14.5" width="34" height="7" fill="#f6e3c5" opacity="0.85"/>
+            <rect x="20" y="20" width="12.5" height="11.5" rx="1.5" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.9"/>
+            <rect x="21.5" y="21.8" width="9.5" height="2" rx="0.5" fill="#f43f5e"/>
+            <line x1="21.5" y1="25.5" x2="30.5" y2="25.5" stroke="#64748b" stroke-width="1.1"/>
+          </svg>`;
+        case 'T': // ワレ物
+          return `<svg class="cargo-svg" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg">
+            <rect x="0.5" y="0.5" width="35" height="35" rx="4" fill="#e11d48" stroke="#881337" stroke-width="1.8"/>
+            <path d="M1 3.5 L35 3.5" stroke="#fff1f2" stroke-width="2.5" stroke-dasharray="5 4"/>
+            <path d="M1 32.5 L35 32.5" stroke="#fff1f2" stroke-width="2.5" stroke-dasharray="5 4"/>
+            <g fill="#fff1f2" stroke="#881337" stroke-width="0.9" stroke-linejoin="round">
+              <path d="M12.5 9 L23.5 9 L22.5 16.5 C22 19.5 14 19.5 13.5 16.5 Z"/>
+              <path d="M18 19 L18 26" stroke="#fff1f2" stroke-width="2.4" stroke-linecap="round"/>
+              <rect x="13.5" y="25.5" width="9" height="2.4" rx="1"/>
+            </g>
+            <path d="M18 9 L16.8 12.5 L19 14 L17.5 16.5" stroke="#881337" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+          </svg>`;
+        case 'S':
+          return `<svg class="cargo-svg" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg">
+            <rect x="0.5" y="0.5" width="35" height="35" rx="4" fill="#10b981" stroke="#065f46" stroke-width="1.8"/>
+            <path d="M2 27 Q9 23 18 27 T34 27" stroke="#d1fae5" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+            <g stroke="#ecfdf5" stroke-width="2" stroke-linecap="round" transform="translate(18, 14)">
+              <line x1="0" y1="-8" x2="0" y2="8"/>
+              <line x1="-7" y1="-4" x2="7" y2="4"/>
+              <line x1="-7" y1="4" x2="7" y2="-4"/>
+              <circle cx="0" cy="0" r="2.2" fill="#059669" stroke="#ecfdf5" stroke-width="1.3"/>
+            </g>
+          </svg>`;
+        case 'Z': // 電気荷物
+          return `<svg class="cargo-svg" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg">
+            <rect x="0.5" y="0.5" width="35" height="35" rx="4" fill="#0284c7" stroke="#0c4a6e" stroke-width="1.8"/>
+            <rect x="2.5" y="2.5" width="31" height="31" rx="2.5" fill="#38bdf8" opacity="0.28"/>
+            <path d="M2 3.5 L34 3.5" stroke="#fef08a" stroke-width="2.2" stroke-dasharray="4 3"/>
+            <path d="M2 32.5 L34 32.5" stroke="#fef08a" stroke-width="2.2" stroke-dasharray="4 3"/>
+            <path d="M21 5 L10 19.5 L17.5 19.5 L14.5 31 L26.5 15.5 L19 15.5 Z"
+                  fill="#fef08a" stroke="#713f12" stroke-width="1.4" stroke-linejoin="round"/>
+          </svg>`;
+        case 'J':
+          return `<svg class="cargo-svg" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg">
+            <rect x="0.5" y="0.5" width="35" height="35" rx="4" fill="#2563eb" stroke="#1e3a8a" stroke-width="1.8"/>
+            <rect x="1" y="15" width="34" height="5" fill="#93c5fd" opacity="0.75"/>
+            <rect x="7" y="7" width="18" height="10" rx="1.5" fill="#f8fafc" stroke="#1e3a8a" stroke-width="0.8"/>
+            <text x="16" y="14.2" font-family="sans-serif" font-size="7" font-weight="900" fill="#1d4ed8" text-anchor="middle">AIR</text>
+          </svg>`;
+        case 'L': // 冷凍品（氷の結晶＆霜テクスチャ）
+          return `<svg class="cargo-svg" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg">
+            <rect x="0.5" y="0.5" width="35" height="35" rx="4" fill="#06b6d4" stroke="#164e63" stroke-width="1.8"/>
+            <rect x="2.5" y="2.5" width="31" height="31" rx="2.5" fill="#67e8f9" opacity="0.35"/>
+            <path d="M2 5 L12 2 L34 5" stroke="rgba(255,255,255,0.65)" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+            <g stroke="#ecfeff" stroke-width="1.9" stroke-linecap="round" transform="translate(18, 18)" opacity="0.9">
+              <line x1="0" y1="-9" x2="0" y2="9"/>
+              <line x1="-8" y1="-4.5" x2="8" y2="4.5"/>
+              <line x1="-8" y1="4.5" x2="8" y2="-4.5"/>
+              <circle cx="0" cy="0" r="2.5" fill="#0891b2" stroke="#ecfeff" stroke-width="1.2"/>
+            </g>
+          </svg>`;
+        case 'PARCEL':
+        default:
+          return `<svg class="cargo-svg" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg">
+            <rect x="0.5" y="0.5" width="35" height="35" rx="5" fill="#d4a373" stroke="#7f5539" stroke-width="1.8"/>
+            <rect x="16.2" y="1" width="3.6" height="34" fill="#fef3c7" stroke="#92400e" stroke-width="0.7"/>
+            <rect x="1" y="16.2" width="34" height="3.6" fill="#fef3c7" stroke="#92400e" stroke-width="0.7"/>
+            <circle cx="18" cy="18" r="2.8" fill="#fde68a" stroke="#92400e" stroke-width="0.9"/>
+          </svg>`;
+      }
+    }
+
+    const PARCEL_STYLE = { key: 'PARCEL', shape: [[1]] };
+
+    const CARGO_TYPES = [
+      { key: 'I', shape: [[1, 1, 1, 1]], label: '長尺箱' },
+      { key: 'O', shape: [[1, 1], [1, 1]], label: '宅配便' },
+      { key: 'T', shape: [[0, 1, 0], [1, 1, 1]], label: 'ワレ物!' },
+      { key: 'S', shape: [[0, 1, 1], [1, 1, 0]], label: 'クール' },
+      { key: 'Z', shape: [[1, 1, 0], [0, 1, 1]], label: '電気⚡' },
+      { key: 'J', shape: [[0, 1], [0, 1], [1, 1]], label: '航空便' },
+      { key: 'L', shape: [[1, 0], [1, 0], [1, 1]], label: '❄冷凍' }
+    ];
+
+    let cargoBag = [];
+    function shuffleArray(arr) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+    function refillCargoBag() { cargoBag = shuffleArray([...CARGO_TYPES]); }
+
+    const DISPATCH_TIERS = {
+      1: { name: '自転車',   icon: '🚲', base: 100,  exp: 25,  key: 'bike',  fontPx: 48, durationMs: 1800, color: '#34d399' },
+      2: { name: '軽トラ',   icon: '🚗', base: 300,  exp: 60,  key: 'car',   fontPx: 64, durationMs: 1450, color: '#38bdf8' },
+      3: { name: 'トラック', icon: '🚚', base: 700,  exp: 110, key: 'truck', fontPx: 84, durationMs: 1650, color: '#fbbf24' },
+      4: { name: '空輸',     icon: '✈️', base: 1500, exp: 200, key: 'plane', fontPx: 98, durationMs: 1350, color: '#fb7185' }
+    };
+
+    const BATCH_META = {
+      1: { label: '小型便', icon: '🚐', cls: 'bg-emerald-500 text-slate-950 border-emerald-200' },
+      2: { label: '通常便', icon: '🚚', cls: 'bg-sky-500 text-slate-950 border-sky-200' },
+      3: { label: '大量便', icon: '🚛', cls: 'bg-amber-400 text-slate-950 border-amber-100' },
+      4: { label: '満載トラック！', icon: '🚨🚛', cls: 'bg-rose-500 text-white border-rose-200' }
+    };
+
+    function getDynamicPace(currentCount) {
+      if (currentCount <= 3) {
+        return { name: '積極', badgeCls: 'bg-rose-500/20 text-rose-300 border-rose-500/50',
+          weights: [{ count: 1, weight: 15 }, { count: 2, weight: 25 }, { count: 3, weight: 35 }, { count: 4, weight: 25 }] };
+      }
+      if (currentCount <= 6) {
+        return { name: '通常', badgeCls: 'bg-sky-500/20 text-sky-300 border-sky-500/50',
+          weights: [{ count: 1, weight: 30 }, { count: 2, weight: 40 }, { count: 3, weight: 22 }, { count: 4, weight: 8 }] };
+      }
+      return { name: '抑制', badgeCls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50',
+        weights: [{ count: 1, weight: 55 }, { count: 2, weight: 35 }, { count: 3, weight: 8 }, { count: 4, weight: 2 }] };
+    }
+
+    // DOM参照
+    const bgSkyEl = document.getElementById('bg-sky');
+    const bgRoadEl = document.getElementById('bg-road');
+    const rackWrapperEl = document.getElementById('rack-wrapper');
+    const rackStageEl = document.getElementById('rack-stage');
+    const coldMistLayer = document.getElementById('cold-mist-layer');
+    const rackGridEl = document.getElementById('rack-grid');
+    const vehicleLayer = document.getElementById('vehicle-layer');
+    const fxLayer = document.getElementById('fx-layer');
+    const shockStunOverlay = document.getElementById('shock-stun-overlay');
+    const shockTimeText = document.getElementById('shock-time-text');
+    const shockTimeBar = document.getElementById('shock-time-bar');
+    const stagingGridEl = document.getElementById('staging-grid');
+    const stagingPanel = document.getElementById('staging-panel');
+    const paceBadge = document.getElementById('pace-badge');
+    const truckBannerLayer = document.getElementById('truck-banner-layer');
+    const lastTruckLog = document.getElementById('last-truck-log');
+    const capacityText = document.getElementById('capacity-text');
+    const capacityBar = document.getElementById('capacity-bar');
+    const timerText = document.getElementById('timer-text');
+    const timerBar = document.getElementById('timer-bar');
+    const dragFloating = document.getElementById('drag-floating');
+    const touchHandleGuide = document.getElementById('touch-handle-guide');
+    const touchGuideLine = document.getElementById('touch-guide-line');
+    const selectedHint = document.getElementById('selected-hint');
+    const rotateSelectedBtn = document.getElementById('rotate-selected-btn');
+    const parcelBtn = document.getElementById('parcel-btn');
+    const parcelBtnIcon = document.getElementById('parcel-btn-icon');
+    const parcelPriceTag = document.getElementById('parcel-price-tag');
+    const parcelSubhint = document.getElementById('parcel-subhint');
+    const skillToastContainer = document.getElementById('skill-toast-container');
+
+    const stageBadgeEl = document.getElementById('stage-badge');
+    const stageTitleEl = document.getElementById('stage-title');
+    const mainNormaTextEl = document.getElementById('main-norma-text');
+    const mainNormaBarEl = document.getElementById('main-norma-bar');
+    const subMissionChipEl = document.getElementById('sub-mission-chip');
+    const subMissionIconEl = document.getElementById('sub-mission-icon');
+    const subMissionTextEl = document.getElementById('sub-mission-text');
+
+    const rpgPanelEl = document.getElementById('rpg-panel');
+    const rpgLvEl = document.getElementById('rpg-lv');
+    const rpgRankEl = document.getElementById('rpg-rank');
+    const rpgExpTextEl = document.getElementById('rpg-exp-text');
+    const rpgExpBarEl = document.getElementById('rpg-exp-bar');
+    const rpgMultEl = document.getElementById('rpg-mult');
+    const rpgParcelCostEl = document.getElementById('rpg-parcel-cost');
+    const rpgFragileRateEl = document.getElementById('rpg-fragile-rate');
+    const rpgFragileSubEl = document.getElementById('rpg-fragile-sub');
+    const rpgElectricRateEl = document.getElementById('rpg-electric-rate');
+    const rpgElectricSubEl = document.getElementById('rpg-electric-sub');
+    const rpgFrozenRateEl = document.getElementById('rpg-frozen-rate');
+    const rpgFrozenSubEl = document.getElementById('rpg-frozen-sub');
+
+    const startOverlay = document.getElementById('start-overlay');
+    const clearOverlay = document.getElementById('clear-overlay');
+    const gameoverOverlay = document.getElementById('gameover-overlay');
+    const saveResumeBadge = document.getElementById('save-resume-badge');
+    const startBtn = document.getElementById('start-btn');
+    const startDeleteSaveBtn = document.getElementById('start-delete-save-btn');
+    const muteBtn = document.getElementById('mute-btn');
+
+    const shopModal = document.getElementById('shop-modal');
+    const headerShopBadge = document.getElementById('header-shop-badge');
+    const rpgShopBadge = document.getElementById('rpg-shop-badge');
+    const shopCurLv = document.getElementById('shop-cur-lv');
+    const shopCurMoney = document.getElementById('shop-cur-money');
+    const shopCurBreak = document.getElementById('shop-cur-break');
+    const shopCurShock = document.getElementById('shop-cur-shock');
+    const shopCurFreeze = document.getElementById('shop-cur-freeze');
+    const shopSkillsList = document.getElementById('shop-skills-list');
+    const confirmResetModal = document.getElementById('confirm-reset-modal');
+
+    // Web Audio API
+    let audioCtx = null;
+    let isMuted = false;
+    let activeShockHum = null;
+
+    function ensureAudio() {
+      try {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+      } catch (e) {}
+    }
+    function playTone(freq, dur = 0.08, type = 'triangle', gainVal = 0.08, delay = 0) {
+      if (isMuted || !audioCtx) return;
+      try {
+        const now = audioCtx.currentTime + delay;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(gainVal, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + dur);
+      } catch (e) {}
+    }
+    function playGlassShatter() {
+      if (isMuted || !audioCtx) return;
+      try {
+        const now = audioCtx.currentTime;
+        const bufSize = Math.floor(audioCtx.sampleRate * 0.28);
+        const buf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.25));
+        const noise = audioCtx.createBufferSource();
+        noise.buffer = buf;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'highpass'; filter.frequency.setValueAtTime(1750, now);
+        const gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(0.24, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+        noise.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+        noise.start(now); noise.stop(now + 0.28);
+        [2500, 3300, 2850, 3900, 2100].forEach((f, idx) => playTone(f, 0.11, 'triangle', 0.065, idx * 0.03));
+      } catch (e) {}
+    }
+    function playFreezeCrack() {
+      if (isMuted || !audioCtx) return;
+      [1850, 2400, 2950, 3400, 2150].forEach((f, i) => {
+        playTone(f, 0.075, 'sine', 0.06, i * 0.045);
+      });
+    }
+    function startElectricShockAudio() {
+      stopElectricShockAudio(false);
+      if (isMuted || !audioCtx) return;
+      try {
+        const now = audioCtx.currentTime;
+        const snapSize = Math.floor(audioCtx.sampleRate * 0.14);
+        const snapBuf = audioCtx.createBuffer(1, snapSize, audioCtx.sampleRate);
+        const snapData = snapBuf.getChannelData(0);
+        for (let i = 0; i < snapSize; i++) snapData[i] = (Math.random() * 2 - 1) * Math.exp(-i / (snapSize * 0.22));
+        const snapSrc = audioCtx.createBufferSource();
+        snapSrc.buffer = snapBuf;
+        const snapFilter = audioCtx.createBiquadFilter();
+        snapFilter.type = 'bandpass'; snapFilter.frequency.setValueAtTime(2200, now);
+        const snapGain = audioCtx.createGain();
+        snapGain.gain.setValueAtTime(0.28, now);
+        snapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        snapSrc.connect(snapFilter); snapFilter.connect(snapGain); snapGain.connect(audioCtx.destination);
+        snapSrc.start(now); snapSrc.stop(now + 0.14);
+
+        const osc = audioCtx.createOscillator();
+        osc.type = 'sawtooth'; osc.frequency.setValueAtTime(62, now);
+        const lfo = audioCtx.createOscillator();
+        lfo.type = 'square'; lfo.frequency.setValueAtTime(26, now);
+        const lfoGain = audioCtx.createGain();
+        lfoGain.gain.setValueAtTime(48, now);
+        lfo.connect(lfoGain); lfoGain.connect(osc.frequency);
+        const humGain = audioCtx.createGain();
+        humGain.gain.setValueAtTime(0.085, now);
+        osc.connect(humGain); humGain.connect(audioCtx.destination);
+        osc.start(now); lfo.start(now);
+        activeShockHum = { osc, lfo, gain: humGain };
+      } catch (e) {}
+    }
+    function stopElectricShockAudio(playRelease = true) {
+      if (activeShockHum) {
+        try {
+          const now = audioCtx ? audioCtx.currentTime : 0;
+          activeShockHum.gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+          activeShockHum.osc.stop(now + 0.05);
+          activeShockHum.lfo.stop(now + 0.05);
+        } catch (e) {}
+        activeShockHum = null;
+      }
+      if (playRelease && !isMuted && audioCtx) {
+        try {
+          const now = audioCtx.currentTime;
+          const relSize = Math.floor(audioCtx.sampleRate * 0.12);
+          const relBuf = audioCtx.createBuffer(1, relSize, audioCtx.sampleRate);
+          const relData = relBuf.getChannelData(0);
+          for (let i = 0; i < relSize; i++) relData[i] = (Math.random() * 2 - 1) * Math.exp(-i / (relSize * 0.35));
+          const relSrc = audioCtx.createBufferSource();
+          relSrc.buffer = relBuf;
+          const filter = audioCtx.createBiquadFilter();
+          filter.type = 'lowpass'; filter.frequency.setValueAtTime(950, now);
+          const g = audioCtx.createGain();
+          g.gain.setValueAtTime(0.11, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+          relSrc.connect(filter); filter.connect(g); g.connect(audioCtx.destination);
+          relSrc.start(now); relSrc.stop(now + 0.12);
+        } catch (e) {}
+      }
+    }
+
+    const SFX = {
+      pick: () => playTone(440, 0.06, 'sine', 0.06),
+      rotate: () => playTone(587.33, 0.05, 'triangle', 0.07),
+      place: () => playTone(329.63, 0.08, 'sine', 0.09),
+      parcelPop: () => { playTone(587.33, 0.06, 'sine', 0.09, 0); playTone(880, 0.09, 'triangle', 0.08, 0.05); },
+      bonusChime: () => { playTone(659.25, 0.08, 'sine', 0.08, 0); playTone(987.77, 0.14, 'triangle', 0.08, 0.06); },
+      guardShield: () => { playTone(523.25, 0.07, 'sine', 0.09, 0); playTone(783.99, 0.12, 'triangle', 0.09, 0.05); playTone(1046.5, 0.14, 'sine', 0.07, 0.1); },
+      glassShatter: playGlassShatter,
+      freezeCrack: playFreezeCrack,
+      invalid: () => playTone(160, 0.12, 'sawtooth', 0.06),
+      truckHorn: (count) => {
+        if (count >= 4) { playTone(220, 0.18, 'sawtooth', 0.08, 0); playTone(277, 0.18, 'sawtooth', 0.08, 0.02); playTone(220, 0.24, 'sawtooth', 0.09, 0.24); }
+        else if (count === 3) { playTone(293, 0.15, 'triangle', 0.09, 0); playTone(349, 0.2, 'triangle', 0.09, 0.16); }
+        else { playTone(523, 0.09, 'sine', 0.06, 0); playTone(659, 0.12, 'sine', 0.06, 0.09); }
+      },
+      warn: () => { playTone(880, 0.08, 'square', 0.04); playTone(660, 0.08, 'square', 0.04, 0.1); },
+      dispatch: (tier) => {
+        const notes = tier >= 4 ? [523, 659, 784, 1046] : tier === 3 ? [440, 554, 659, 880] : tier === 2 ? [440, 554, 659] : [523, 659];
+        notes.forEach((n, i) => playTone(n, 0.18, 'triangle', 0.09, i * 0.07));
+      },
+      levelUp: () => { [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => playTone(f, 0.14, 'triangle', 0.1, i * 0.07)); },
+      buySkill: () => { [587.33, 739.99, 880, 1174.66].forEach((f, i) => playTone(f, 0.16, 'triangle', 0.11, i * 0.065)); },
+      clearFanfare: () => {
+        [{ f: 523.25, d: 0.12, t: 0 }, { f: 659.25, d: 0.12, t: 0.11 }, { f: 783.99, d: 0.12, t: 0.22 }, { f: 1046.5, d: 0.35, t: 0.34 }]
+          .forEach(s => playTone(s.f, s.d, 'triangle', 0.11, s.t));
+      },
+      gameover: () => { [392, 349, 311, 261].forEach((n, i) => playTone(n, 0.25, 'sawtooth', 0.07, i * 0.12)); }
+    };
+
+    // 永続化対象の状態
+    let money = 0;
+    let playerLv = 1;
+    let playerExp = 0;
+    let purchasedSkills = [];
+    let currentStageNum = 1;
+    let totalClearedLines = 0;
+    let hasSaveData = false;
+
+    // プレイ状態
+    let rack = [];
+    let rackCells = [];
+    let staging = [];
+    let stats = { bike: 0, car: 0, truck: 0, plane: 0 };
+    let stageConfig = getStageConfig(1);
+    let stageLinesCleared = 0;
+    let stageSubCount = 0;
+    let subMissionAchieved = false;
+
+    let isRunning = false;
+    let isPausedForShop = false;
+    let wasRunningBeforeShop = false;
+    let arrivalInterval = INITIAL_ARRIVAL_INTERVAL;
+    let arrivalRemaining = INITIAL_ARRIVAL_INTERVAL;
+    let lastTimestamp = 0;
+    let rafId = null;
+
+    let stunRemainingMs = 0;
+    let stunTotalMs = 0;
+
+    let selectedId = null;
+    let parcelMode = false;
+    let dragState = null;
+    let hoverCell = null;
+    let nextPieceUid = 1;
+    let dragRafPending = false;
+    let latestDragPoint = null;
+
+    function isInputBlocked() {
+      return !isRunning || isPausedForShop || stunRemainingMs > 0;
+    }
+
+    function saveGame() {
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify({
+          revenue: money, level: playerLv, exp: playerExp,
+          stage: currentStageNum, totalRows: totalClearedLines, purchasedSkills
+        }));
+        hasSaveData = true;
+      } catch (e) {}
+    }
+
+    function loadGame() {
+      try {
+        let raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) {
+          for (const k of PREV_SAVE_KEYS) {
+            raw = localStorage.getItem(k);
+            if (raw) break;
+          }
+        }
+        if (!raw) { hasSaveData = false; return; }
+        const data = JSON.parse(raw);
+        money = Number.isFinite(Number(data.revenue)) ? Math.max(0, Number(data.revenue)) : 0;
+        playerLv = Number.isFinite(Number(data.level)) ? Math.max(1, Number(data.level)) : 1;
+        playerExp = Number.isFinite(Number(data.exp)) ? Math.max(0, Number(data.exp)) : 0;
+        currentStageNum = Number.isFinite(Number(data.stage)) ? Math.max(1, Number(data.stage)) : 1;
+        totalClearedLines = Number.isFinite(Number(data.totalRows)) ? Math.max(0, Number(data.totalRows)) : 0;
+        purchasedSkills = Array.isArray(data.purchasedSkills) ? data.purchasedSkills : [];
+        stageConfig = getStageConfig(currentStageNum);
+        hasSaveData = true;
+      } catch (e) { hasSaveData = false; }
+    }
+
+    function clearShockVisualState() {
+      stunRemainingMs = 0; stunTotalMs = 0;
+      shockStunOverlay.classList.add('hidden');
+      rackWrapperEl.classList.remove('shock-continuous-shake');
+      document.body.classList.remove('is-shocked');
+      stopElectricShockAudio(false);
+    }
+
+    function wipeAllSaveData() {
+      try {
+        localStorage.removeItem(SAVE_KEY);
+        PREV_SAVE_KEYS.forEach(k => localStorage.removeItem(k));
+      } catch (e) {}
+      hasSaveData = false;
+      money = 0; playerLv = 1; playerExp = 0; purchasedSkills = [];
+      currentStageNum = 1; totalClearedLines = 0;
+      clearShockVisualState();
+      stats = { bike: 0, car: 0, truck: 0, plane: 0 };
+      stageConfig = getStageConfig(1);
+      stageLinesCleared = 0; stageSubCount = 0; subMissionAchieved = false;
+      if (isPausedForShop) closeShopModal();
+      if (isRunning) startShift(1);
+      else {
+        applyStageTheme('day'); updateHUD(); updateRpgUI(); updateMissionUI(); updateParcelUI(); updateStartScreenSaveUI();
+      }
+      showToast('🗑 データ初期化完了', 'セーブデータを消去して最初からやり直しました。', false);
+    }
+
+    function updateStartScreenSaveUI() {
+      if (hasSaveData) {
+        saveResumeBadge.textContent = `💾 続きから（S${currentStageNum} / Lv.${playerLv} / ¥${money.toLocaleString()}）`;
+        saveResumeBadge.classList.remove('hidden');
+        startBtn.textContent = `続きからスタート（S${currentStageNum}）`;
+        startDeleteSaveBtn.classList.remove('hidden');
+      } else {
+        saveResumeBadge.classList.add('hidden');
+        startBtn.textContent = 'ゲームスタート！';
+        startDeleteSaveBtn.classList.add('hidden');
+      }
+    }
+
+    function buildRackDOM() {
+      rackGridEl.innerHTML = '';
+      rackCells = [];
+      for (let r = 0; r < GRID_SIZE; r++) {
+        for (let c = 0; c < GRID_SIZE; c++) {
+          const cell = document.createElement('div');
+          cell.dataset.r = r;
+          cell.dataset.c = c;
+          cell.className = 'w-full h-full rack-cell-empty transition-colors duration-75 relative';
+
+          cell.addEventListener('click', () => {
+            if (isInputBlocked() || dragState) return;
+            if (parcelMode) {
+              if (tryPlaceParcel(r, c)) { parcelMode = false; updateParcelUI(); }
+              return;
+            }
+            if (selectedId !== null) {
+              const piece = staging.find(p => p.id === selectedId);
+              if (piece && tryPlacePiece(piece, r, c)) { selectedId = null; updateSelectionUI(); }
+            }
+          });
+
+          cell.addEventListener('pointerenter', (e) => {
+            if (isInputBlocked() || dragState || e.pointerType === 'touch') return;
+            if (parcelMode || selectedId !== null) { hoverCell = { r, c }; renderRack(); }
+          });
+
+          rackGridEl.appendChild(cell);
+          rackCells.push(cell);
+        }
+      }
+      rackGridEl.addEventListener('pointerleave', (e) => {
+        if (!dragState && e.pointerType !== 'touch') { hoverCell = null; renderRack(); }
+      });
+    }
+
+    function getCellEl(r, c) {
+      if (!Number.isFinite(r) || !Number.isFinite(c)) return null;
+      if (r < 0 || r >= GRID_SIZE || c < 0 || c >= GRID_SIZE) return null;
+      return rackCells[r * GRID_SIZE + c];
+    }
+
+    function rotateShape(matrix) {
+      const rows = matrix.length, cols = matrix[0].length;
+      const res = Array.from({ length: cols }, () => Array(rows).fill(0));
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) res[c][rows - 1 - r] = matrix[r][c];
+      return res;
+    }
+
+    function createCargo() {
+      if (cargoBag.length === 0) refillCargoBag();
+      const tpl = cargoBag.pop();
+      return { id: nextPieceUid++, key: tpl.key, shape: tpl.shape.map(row => [...row]), label: tpl.label };
+    }
+
+    function rollTruckBatch() {
+      const pace = getDynamicPace(staging.length);
+      const totalWeight = pace.weights.reduce((sum, item) => sum + item.weight, 0);
+      let rand = Math.random() * totalWeight;
+      let chosenCount = 1;
+      for (const item of pace.weights) {
+        if (rand < item.weight) { chosenCount = item.count; break; }
+        rand -= item.weight;
+      }
+      return { count: chosenCount, paceName: pace.name, ...BATCH_META[chosenCount] };
+    }
+
+    function applyStageTheme(theme) {
+      bgSkyEl.classList.remove('theme-day', 'theme-sunset', 'theme-night');
+      bgSkyEl.classList.add(`theme-${theme}`);
+      bgRoadEl.classList.toggle('theme-night', theme === 'night');
+      rackStageEl.classList.toggle('stage-night-neon', theme === 'night');
+    }
+
+    function updateMissionUI() {
+      stageBadgeEl.textContent = `STAGE ${stageConfig.num}`;
+      stageBadgeEl.className = `px-2 py-1 rounded-lg border font-extrabold text-[10px] sm:text-xs whitespace-nowrap ${stageConfig.badgeCls}`;
+      stageTitleEl.textContent = stageConfig.title;
+      const cur = Math.min(stageLinesCleared, stageConfig.targetLines);
+      mainNormaTextEl.textContent = `配送 ${cur} / ${stageConfig.targetLines} 段`;
+      mainNormaBarEl.style.width = `${Math.min(100, (stageLinesCleared / stageConfig.targetLines) * 100)}%`;
+
+      const subCur = Math.min(stageSubCount, stageConfig.subTarget);
+      if (subMissionAchieved) {
+        subMissionIconEl.textContent = '✅';
+        subMissionTextEl.textContent = `${stageConfig.subLabel} ${subCur}/${stageConfig.subTarget}`;
+        subMissionChipEl.className = 'mission-chip-done px-2.5 py-1 rounded-xl border font-extrabold text-[10px] sm:text-xs flex items-center gap-1.5 whitespace-nowrap bg-emerald-500/20 border-emerald-400 text-emerald-300';
+      } else {
+        subMissionIconEl.textContent = '⬜';
+        subMissionTextEl.textContent = `${stageConfig.subLabel} ${subCur}/${stageConfig.subTarget}`;
+        subMissionChipEl.className = 'px-2.5 py-1 rounded-xl border font-extrabold text-[10px] sm:text-xs flex items-center gap-1.5 whitespace-nowrap bg-slate-900/90 border-amber-500/50 text-amber-300';
+      }
+    }
+
+    function updateRpgUI() {
+      const need = getExpToNext(playerLv);
+      rpgLvEl.textContent = playerLv;
+      rpgRankEl.textContent = getRankTitle(playerLv);
+      rpgExpTextEl.textContent = `EXP ${playerExp}/${need}`;
+      rpgExpBarEl.style.width = `${Math.min(100, (playerExp / need) * 100)}%`;
+      rpgMultEl.textContent = `×${getSalesMultiplier(playerLv).toFixed(1)}`;
+      const parcelCost = getCurrentParcelCost(playerLv);
+      rpgParcelCostEl.textContent = `¥${parcelCost}`;
+      parcelPriceTag.textContent = `¥${parcelCost}`;
+
+      const fs = getFragileStats();
+      const es = getElectricStats();
+      const fr = getFrozenStats();
+      rpgFragileRateEl.textContent = `${Math.round(fs.breakChance * 100)}%`;
+      rpgFragileSubEl.textContent = fs.carefulBonus > 0 ? `+¥${fs.carefulBonus}丁寧` : `-¥${fs.penalty}`;
+      rpgElectricRateEl.textContent = `${Math.round(es.shockChance * 100)}%`;
+      rpgElectricSubEl.textContent = es.safeBonus > 0 ? `+¥${es.safeBonus}安全` : `${es.stunSec.toFixed(1)}s停止`;
+      rpgFrozenRateEl.textContent = `${fr.intervalSec.toFixed(1)}s`;
+      rpgFrozenSubEl.textContent = fr.isImmune ? `+¥${fr.freezeBonus}保冷` : `-¥${fr.perCell}/上限${fr.maxPenalty}`;
+
+      const canBuyAny = SKILLS.some(s => !purchasedSkills.includes(s.id) && playerLv >= s.reqLv && money >= s.cost);
+      headerShopBadge.classList.toggle('hidden', !canBuyAny);
+      rpgShopBadge.classList.toggle('hidden', !canBuyAny);
+    }
+
+    function openShopModal() {
+      ensureAudio();
+      if (isPausedForShop) return;
+      wasRunningBeforeShop = isRunning;
+      isPausedForShop = true;
+      stopElectricShockAudio(false);
+      resetDragStateSafely();
+      renderShopModal();
+      shopModal.classList.remove('hidden');
+    }
+
+    function closeShopModal() {
+      isPausedForShop = false;
+      shopModal.classList.add('hidden');
+      if (wasRunningBeforeShop && isRunning) {
+        if (stunRemainingMs > 0) startElectricShockAudio();
+        lastTimestamp = performance.now();
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(loop);
+      }
+      wasRunningBeforeShop = false;
+    }
+
+    function renderShopModal() {
+      const fs = getFragileStats();
+      const es = getElectricStats();
+      const fr = getFrozenStats();
+      shopCurLv.textContent = `Lv.${playerLv}`;
+      shopCurMoney.textContent = `¥${money.toLocaleString()}`;
+      shopCurBreak.textContent = `${Math.round(fs.breakChance * 100)}%`;
+      shopCurShock.textContent = `${Math.round(es.shockChance * 100)}%`;
+      shopCurFreeze.textContent = `${fr.intervalSec.toFixed(1)}s`;
+
+      shopSkillsList.innerHTML = '';
+      SKILLS.forEach(skill => {
+        const owned = purchasedSkills.includes(skill.id);
+        const lvOk = playerLv >= skill.reqLv;
+        const moneyOk = money >= skill.cost;
+        const canBuy = !owned && lvOk && moneyOk;
+        const catIcon = skill.category === 'fragile' ? '🍷' : skill.category === 'electric' ? '⚡' : '❄️';
+
+        const card = document.createElement('div');
+        card.className = `rounded-xl border p-2.5 flex flex-col gap-1.5 ${
+          owned
+            ? 'bg-emerald-950/45 border-emerald-500/60'
+            : canBuy
+              ? 'bg-slate-800 border-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.22)]'
+              : 'bg-slate-800/75 border-slate-700'
+        }`;
+
+        const badge = owned
+          ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400 text-emerald-300 text-[9px] font-extrabold">習得済み</span>'
+          : canBuy
+            ? '<span class="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[9px] font-extrabold">購入可能!</span>'
+            : !lvOk
+              ? '<span class="px-2 py-0.5 rounded-full bg-slate-700 text-slate-300 text-[9px] font-extrabold">Lv不足</span>'
+              : '<span class="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-300 text-[9px] font-extrabold">資金不足</span>';
+
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="text-xs sm:text-sm font-extrabold text-white">${catIcon} ${skill.name}</div>
+              <div class="text-[10px] sm:text-xs text-slate-300 mt-0.5">${skill.desc}</div>
+            </div>
+            ${badge}
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-700/80">
+            <div class="flex items-center gap-2 text-[10px] sm:text-xs font-bold">
+              <span class="${lvOk ? 'text-sky-300' : 'text-rose-400'}">必要 Lv.${skill.reqLv}</span>
+              <span class="${moneyOk ? 'text-emerald-300' : 'text-rose-400'}">¥${skill.cost.toLocaleString()}</span>
+            </div>
+            <button type="button" data-buy-id="${skill.id}" ${owned || !canBuy ? 'disabled' : ''} class="px-3 py-1 rounded-lg font-extrabold text-[10px] sm:text-xs transition ${
+              owned
+                ? 'bg-emerald-900/60 text-emerald-300 cursor-default'
+                : canBuy
+                  ? 'bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 shadow active:scale-95'
+                  : 'bg-slate-700 text-slate-500 cursor-not-allowed'
+            }">
+              ${owned ? '習得済み ✓' : '購入する'}
+            </button>
+          </div>
+        `;
+        const buyBtn = card.querySelector('[data-buy-id]');
+        if (buyBtn && canBuy) buyBtn.addEventListener('click', () => purchaseSkill(skill.id));
+        shopSkillsList.appendChild(card);
+      });
+    }
+
+    function purchaseSkill(skillId) {
+      const skill = SKILLS.find(s => s.id === skillId);
+      if (!skill || purchasedSkills.includes(skillId)) return;
+      if (playerLv < skill.reqLv || money < skill.cost) { SFX.invalid(); return; }
+      money -= skill.cost;
+      purchasedSkills.push(skill.id);
+      SFX.buySkill();
+      saveGame();
+      updateHUD();
+      updateRpgUI();
+      updateParcelUI();
+      renderShopModal();
+      showToast(`『${skill.name}』習得！`, skill.desc, true);
+    }
+
+    function showToast(title, desc, isGood) {
+      const toast = document.createElement('div');
+      toast.className = `skill-toast-anim pointer-events-none absolute left-1/2 top-0 w-[92%] max-w-[340px] rounded-2xl border-2 px-3.5 py-2.5 shadow-2xl text-center backdrop-blur-md ${
+        isGood ? 'bg-emerald-950/95 border-emerald-300 text-emerald-100' : 'bg-slate-900/95 border-amber-300 text-amber-100'
+      }`;
+      toast.innerHTML = `
+        <div class="text-[10px] font-extrabold tracking-widest uppercase ${isGood ? 'text-emerald-300' : 'text-amber-300'}">✨ NOTIFICATION</div>
+        <div class="text-sm font-extrabold text-white mt-0.5">${title}</div>
+        <div class="text-[10px] opacity-90 mt-0.5">${desc}</div>
+      `;
+      skillToastContainer.appendChild(toast);
+      setTimeout(() => toast.remove(), 3300);
+    }
+
+    function triggerFragileBreakEffect(rowIdx, penaltyAmount) {
+      SFX.glassShatter();
+      rackWrapperEl.classList.remove('fragile-shake-fx');
+      void rackWrapperEl.offsetWidth;
+      rackWrapperEl.classList.add('fragile-shake-fx');
+      setTimeout(() => rackWrapperEl.classList.remove('fragile-shake-fx'), 560);
+      const flash = document.createElement('div');
+      flash.className = 'red-flash-fx';
+      rackStageEl.appendChild(flash);
+      setTimeout(() => flash.remove(), 640);
+      showFloatingText(`💥 破損 -¥${penaltyAmount}!`, rowIdx, '#fb7185');
+    }
+
+    // 冷凍発動演出（フロスト縁取り・結晶パーティクル・周囲8マス凍結・v22上限付き減給）
+    function triggerFreezePulse(r, c, cellData) {
+      const fr = getFrozenStats();
+      SFX.freezeCrack();
+
+      const frost = document.createElement('div');
+      frost.className = 'frost-screen-edge';
+      document.body.appendChild(frost);
+      setTimeout(() => frost.remove(), 980);
+
+      const cx = Math.min(92, Math.max(8, ((c + 0.5) / GRID_SIZE) * 100));
+      const cy = Math.min(92, Math.max(8, ((r + 0.5) / GRID_SIZE) * 100));
+      for (let i = 0; i < 6; i++) {
+        const p = document.createElement('div');
+        p.className = 'ice-crystal-particle';
+        p.textContent = i % 2 === 0 ? '❄️' : '✦';
+        const ang = (Math.PI * 2 * i) / 6 + (Math.random() - 0.5) * 0.4;
+        const dist = 26 + Math.random() * 44;
+        p.style.left = `${cx}%`;
+        p.style.top = `${cy}%`;
+        p.style.setProperty('--dx', `${Math.cos(ang) * dist}px`);
+        p.style.setProperty('--dy', `${Math.sin(ang) * dist}px`);
+        fxLayer.appendChild(p);
+        setTimeout(() => p.remove(), 860);
+      }
+
+      let neighborCount = 0;
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dr === 0 && dc === 0) continue;
+          const nr = r + dr, nc = c + dc;
+          if (nr < 0 || nr >= GRID_SIZE || nc < 0 || nc >= GRID_SIZE) continue;
+          const neighbor = rack[nr][nc];
+          if (neighbor && neighbor.instanceId !== cellData.instanceId) {
+            neighborCount++;
+            const nEl = getCellEl(nr, nc);
+            if (nEl) {
+              nEl.classList.remove('cell-frozen-hit');
+              void nEl.offsetWidth;
+              nEl.classList.add('cell-frozen-hit');
+            }
+          }
+        }
+      }
+
+      if (fr.isImmune) {
+        if (fr.freezeBonus > 0) {
+          money += fr.freezeBonus;
+          saveGame();
+        }
+        showFloatingText(`❄️ 保冷 +¥${fr.freezeBonus}`, r, '#67e8f9');
+      } else {
+        // v22: 1マスあたり fr.perCell（初期¥5）、1回の発動で最大 fr.maxPenalty（初期¥20）にキャップ
+        const rawPenalty = neighborCount > 0 ? neighborCount * fr.perCell : fr.perCell;
+        const penalty = Math.min(fr.maxPenalty, rawPenalty);
+        money = Math.max(0, money - penalty);
+        saveGame();
+        showFloatingText(`❄️ 凍結 -¥${penalty}! (${neighborCount}箱)`, r, '#67e8f9');
+      }
+      updateHUD();
+      updateRpgUI();
+      updateParcelUI();
+    }
+
+    function spawnLightningAndSparks(baseR, baseC) {
+      const cx = Math.min(92, Math.max(8, ((baseC + 0.5) / GRID_SIZE) * 100));
+      const cy = Math.min(92, Math.max(8, ((baseR + 0.5) / GRID_SIZE) * 100));
+      const svgNS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(svgNS, 'svg');
+      svg.setAttribute('viewBox', '0 0 100 100');
+      svg.setAttribute('preserveAspectRatio', 'none');
+      svg.classList.add('lightning-arc-svg');
+
+      for (let i = 0; i < 5; i++) {
+        const angle = (Math.PI * 2 * i) / 5 + (Math.random() - 0.5) * 0.5;
+        let px = cx, py = cy, pts = `${px.toFixed(1)},${py.toFixed(1)}`;
+        for (let s = 1; s <= 4; s++) {
+          const stepLen = 10 + Math.random() * 9;
+          px += Math.cos(angle) * stepLen + (Math.random() - 0.5) * 11;
+          py += Math.sin(angle) * stepLen + (Math.random() - 0.5) * 11;
+          pts += ` ${px.toFixed(1)},${py.toFixed(1)}`;
+        }
+        const poly = document.createElementNS(svgNS, 'polyline');
+        poly.setAttribute('points', pts);
+        poly.setAttribute('fill', 'none');
+        poly.setAttribute('stroke', i % 2 === 0 ? '#fef08a' : '#38bdf8');
+        poly.setAttribute('stroke-width', i % 2 === 0 ? '1.6' : '2.4');
+        poly.setAttribute('stroke-linecap', 'round');
+        poly.setAttribute('stroke-linejoin', 'round');
+        svg.appendChild(poly);
+      }
+      fxLayer.appendChild(svg);
+      setTimeout(() => svg.remove(), 550);
+
+      for (let i = 0; i < 16; i++) {
+        const sp = document.createElement('div');
+        sp.className = 'spark-particle';
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 36 + Math.random() * 88;
+        sp.style.left = `${cx}%`; sp.style.top = `${cy}%`;
+        sp.style.setProperty('--dx', `${(Math.cos(ang) * dist).toFixed(0)}px`);
+        sp.style.setProperty('--dy', `${(Math.sin(ang) * dist).toFixed(0)}px`);
+        if (i % 3 === 0) sp.style.background = '#7dd3fc';
+        fxLayer.appendChild(sp);
+        setTimeout(() => sp.remove(), 560);
+      }
+    }
+
+    function spawnElectricGuardShield(baseR, baseC, bonusAmount) {
+      const cx = Math.min(90, Math.max(10, ((baseC + 0.5) / GRID_SIZE) * 100));
+      const cy = Math.min(90, Math.max(10, ((baseR + 0.5) / GRID_SIZE) * 100));
+      const ring = document.createElement('div');
+      ring.className = 'shield-guard-fx';
+      ring.style.left = `${cx}%`; ring.style.top = `${cy}%`;
+      fxLayer.appendChild(ring);
+      setTimeout(() => ring.remove(), 580);
+      SFX.guardShield();
+      showFloatingText(bonusAmount > 0 ? `⚡ ガード！ +¥${bonusAmount}` : '⚡ ガード！', baseR, '#38bdf8');
+    }
+
+    function triggerElectricShockStun(baseR, baseC, stunSec) {
+      if (stunSec <= 0) return;
+      const flash = document.createElement('div');
+      flash.className = 'electric-burst-flash';
+      document.body.appendChild(flash);
+      setTimeout(() => flash.remove(), 360);
+      spawnLightningAndSparks(baseR, baseC);
+      try { if (navigator && typeof navigator.vibrate === 'function') navigator.vibrate([80, 40, 80, 40, 120]); } catch (e) {}
+
+      stunTotalMs = Math.round(stunSec * 1000);
+      stunRemainingMs = stunTotalMs;
+      resetDragStateSafely();
+      rackWrapperEl.classList.add('shock-continuous-shake');
+      document.body.classList.add('is-shocked');
+      startElectricShockAudio();
+
+      shockStunOverlay.classList.remove('hidden');
+      shockTimeText.textContent = `${stunSec.toFixed(1)}s`;
+      shockTimeBar.style.width = '100%';
+      showFloatingText(`⚡ 感電 ${stunSec.toFixed(1)}s停止!`, baseR, '#fef08a');
+    }
+
+    function spawnDispatchWindStreaks() {
+      for (let i = 0; i < 4; i++) {
+        const line = document.createElement('div');
+        line.className = 'wind-streak-fx';
+        line.style.top = `${18 + i * 20 + Math.random() * 6}%`;
+        line.style.animationDelay = `${i * 0.06}s`;
+        fxLayer.appendChild(line);
+        setTimeout(() => line.remove(), 750);
+      }
+    }
+
+    function gainExp(amount) {
+      playerExp += amount;
+      let leveled = false;
+      while (playerExp >= getExpToNext(playerLv)) {
+        playerExp -= getExpToNext(playerLv);
+        playerLv++;
+        leveled = true;
+      }
+      if (leveled) {
+        SFX.levelUp();
+        rpgPanelEl.classList.remove('level-up-glow');
+        void rpgPanelEl.offsetWidth;
+        rpgPanelEl.classList.add('level-up-glow');
+        showFloatingText(`🎉 LEVEL UP! Lv.${playerLv}`, 3, '#fde047');
+        updateParcelUI();
+      }
+      updateRpgUI();
+      saveGame();
+    }
+
+    function spawnConfetti() {
+      const colors = ['#fbbf24', '#34d399', '#38bdf8', '#fb7185', '#a78bfa', '#ffffff'];
+      for (let i = 0; i < 28; i++) {
+        const piece = document.createElement('div');
+        piece.className = 'confetti-piece';
+        piece.style.left = `${Math.random() * 100}%`;
+        piece.style.top = '-12px';
+        piece.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+        piece.style.animationDuration = `${1.1 + Math.random() * 1.1}s`;
+        piece.style.animationDelay = `${Math.random() * 0.35}s`;
+        fxLayer.appendChild(piece);
+        setTimeout(() => piece.remove(), 2500);
+      }
+    }
+
+    function renderRack() {
+      let hasFrozen = false;
+      const fr = getFrozenStats();
+      for (let r = 0; r < GRID_SIZE; r++) {
+        for (let c = 0; c < GRID_SIZE; c++) {
+          const el = getCellEl(r, c);
+          if (!el) continue;
+          const data = rack[r][c];
+          el.classList.remove('rack-cell-empty', 'rack-cell-filled', 'preview-valid', 'preview-invalid');
+          if (data) {
+            el.classList.add('rack-cell-filled');
+            if (data.key === 'L') hasFrozen = true;
+            if (el.dataset.renderedKey !== data.key) {
+              el.innerHTML = getCargoSVG(data.key);
+              if (data.key === 'L') {
+                const ov = document.createElement('div');
+                ov.className = 'frozen-timer-overlay';
+                const initSec = (data.freezeRemainingMs > 0 ? data.freezeRemainingMs / 1000 : fr.intervalSec).toFixed(1);
+                const initPct = data.freezeTotalMs > 0 ? Math.max(0, Math.min(100, (data.freezeRemainingMs / data.freezeTotalMs) * 100)) : 100;
+                ov.innerHTML = `<span class="frozen-timer-num">${initSec}</span><div class="frozen-timer-bar-bg"><div class="frozen-timer-bar-fill" style="width:${initPct}%"></div></div>`;
+                el.appendChild(ov);
+              }
+              el.dataset.renderedKey = data.key;
+            }
+          } else {
+            el.classList.add('rack-cell-empty');
+            if (el.dataset.renderedKey) { el.innerHTML = ''; el.dataset.renderedKey = ''; }
+          }
+        }
+      }
+      coldMistLayer.classList.toggle('active', hasFrozen);
+
+      if (hoverCell && Number.isFinite(hoverCell.r) && Number.isFinite(hoverCell.c)) {
+        const isParcelPreview = (dragState && dragState.kind === 'parcel') || (!dragState && parcelMode);
+        if (isParcelPreview) {
+          const valid = canPlace(PARCEL_STYLE.shape, hoverCell.r, hoverCell.c);
+          const el = getCellEl(hoverCell.r, hoverCell.c);
+          if (el) el.classList.add(valid ? 'preview-valid' : 'preview-invalid');
+        } else {
+          const activeId = (dragState && dragState.kind === 'cargo') ? dragState.pieceId : selectedId;
+          const piece = staging.find(p => p.id === activeId);
+          if (piece) {
+            const valid = canPlace(piece.shape, hoverCell.r, hoverCell.c);
+            for (let r = 0; r < piece.shape.length; r++) {
+              for (let c = 0; c < piece.shape[r].length; c++) {
+                if (!piece.shape[r][c]) continue;
+                const el = getCellEl(hoverCell.r + r, hoverCell.c + c);
+                if (el) el.classList.add(valid ? 'preview-valid' : 'preview-invalid');
+              }
+            }
+          }
+        }
+      }
+    }
+
+    function canPlace(shape, baseR, baseC) {
+      if (!Number.isFinite(baseR) || !Number.isFinite(baseC)) return false;
+      for (let r = 0; r < shape.length; r++) {
+        for (let c = 0; c < shape[r].length; c++) {
+          if (!shape[r][c]) continue;
+          const tr = baseR + r, tc = baseC + c;
+          if (tr < 0 || tr >= GRID_SIZE || tc < 0 || tc >= GRID_SIZE) return false;
+          if (rack[tr][tc] !== null) return false;
+        }
+      }
+      return true;
+    }
+
+    function tryPlacePiece(piece, baseR, baseC) {
+      if (!canPlace(piece.shape, baseR, baseC)) { SFX.invalid(); return false; }
+      const fr = getFrozenStats();
+      const freezeTotalMs = Math.round(fr.intervalSec * 1000);
+      const instId = piece.id;
+
+      for (let r = 0; r < piece.shape.length; r++) {
+        for (let c = 0; c < piece.shape[r].length; c++) {
+          if (piece.shape[r][c]) {
+            rack[baseR + r][baseC + c] = {
+              key: piece.key,
+              instanceId: instId,
+              freezeRemainingMs: piece.key === 'L' ? freezeTotalMs : 0,
+              freezeTotalMs: piece.key === 'L' ? freezeTotalMs : 0
+            };
+          }
+        }
+      }
+      staging = staging.filter(p => p.id !== piece.id);
+
+      if (piece.key === 'T') {
+        const fs = getFragileStats();
+        if (Math.random() < fs.breakChance) {
+          money = Math.max(0, money - fs.penalty);
+          triggerFragileBreakEffect(baseR, fs.penalty);
+          saveGame();
+        } else if (fs.carefulBonus > 0) {
+          money += fs.carefulBonus;
+          SFX.bonusChime();
+          showFloatingText(`✨ 丁寧 +¥${fs.carefulBonus}`, baseR, '#34d399');
+          saveGame();
+        } else SFX.place();
+      } else if (piece.key === 'Z') {
+        const es = getElectricStats();
+        if (Math.random() < es.shockChance && es.stunSec > 0) {
+          triggerElectricShockStun(baseR, baseC, es.stunSec);
+        } else if (es.hasAnyElectricSkill) {
+          if (es.safeBonus > 0) { money += es.safeBonus; saveGame(); }
+          spawnElectricGuardShield(baseR, baseC, es.safeBonus);
+        } else SFX.place();
+      } else {
+        SFX.place();
+      }
+
+      checkFullRows();
+      renderRack();
+      renderStaging();
+      updateHUD();
+      updateRpgUI();
+      updateParcelUI();
+      return true;
+    }
+
+    function tryPlaceParcel(r, c) {
+      const cost = getCurrentParcelCost(playerLv);
+      if (money < cost || !canPlace(PARCEL_STYLE.shape, r, c)) { SFX.invalid(); return false; }
+      money -= cost;
+      rack[r][c] = { key: 'PARCEL', instanceId: nextPieceUid++ };
+      SFX.parcelPop();
+      showFloatingText(`📦 -¥${cost}`, r, '#fbbf24');
+      saveGame();
+      const el = getCellEl(r, c);
+      if (el) {
+        el.classList.remove('parcel-pop-fx');
+        void el.offsetWidth;
+        el.classList.add('parcel-pop-fx');
+        setTimeout(() => el.classList.remove('parcel-pop-fx'), 380);
+      }
+      checkFullRows();
+      renderRack(); updateHUD(); updateRpgUI(); updateParcelUI();
+      return true;
+    }
+
+    function checkFullRows() {
+      const fullRows = [];
+      for (let r = 0; r < GRID_SIZE; r++) if (rack[r].every(cell => cell !== null)) fullRows.push(r);
+      if (fullRows.length === 0) return;
+
+      const rowHeightPct = 100 / GRID_SIZE;
+      fullRows.forEach(r => {
+        const flash = document.createElement('div');
+        flash.className = 'row-clear-fx absolute left-0 right-0 pointer-events-none';
+        flash.style.top = `${r * rowHeightPct}%`;
+        flash.style.height = `${rowHeightPct}%`;
+        fxLayer.appendChild(flash);
+        setTimeout(() => flash.remove(), 400);
+        rack[r] = Array(GRID_SIZE).fill(null);
+      });
+
+      const count = fullRows.length;
+      const tierKey = Math.min(count, 4);
+      const tier = DISPATCH_TIERS[tierKey];
+      const earned = Math.round(tier.base * getSalesMultiplier(playerLv));
+
+      money += earned;
+      stageLinesCleared += count;
+      totalClearedLines += count;
+      stats[tier.key]++;
+
+      if (tierKey >= stageConfig.subMinTier) {
+        stageSubCount++;
+        if (stageSubCount >= stageConfig.subTarget) subMissionAchieved = true;
+      }
+      arrivalRemaining = Math.min(arrivalInterval, arrivalRemaining + 1500);
+
+      SFX.dispatch(tierKey);
+      spawnBackgroundVehicle(tierKey, tier);
+      spawnDispatchWindStreaks();
+      showFloatingText(`${tier.icon} +¥${earned.toLocaleString()}`, fullRows[0], tier.color);
+      gainExp(tier.exp);
+      saveGame();
+      updateHUD();
+      updateMissionUI();
+      updateParcelUI();
+
+      if (stageLinesCleared >= stageConfig.targetLines && subMissionAchieved) triggerStageClear();
+    }
+
+    function spawnBackgroundVehicle(tierKey, tier) {
+      const v = document.createElement('div');
+      v.className = 'bg-vehicle';
+      v.textContent = tier.icon;
+      v.style.fontSize = `${tier.fontPx}px`;
+      if (stageConfig.theme === 'night' && tierKey < 4) {
+        const beam = document.createElement('div');
+        beam.className = 'headlight-beam';
+        v.appendChild(beam);
+      }
+      if (tierKey === 4) {
+        v.style.top = '18%'; v.style.left = '-20%';
+        v.style.animation = `flyAcross ${tier.durationMs}ms cubic-bezier(0.25, 0.8, 0.35, 1) forwards`;
+      } else {
+        const roadPositions = { 1: '70%', 2: '66%', 3: '61%' };
+        v.style.top = roadPositions[tierKey] || '66%';
+        const goingLeft = Math.random() < 0.7;
+        v.style.left = goingLeft ? '0%' : '-20%';
+        v.style.animation = `${goingLeft ? 'driveRightToLeft' : 'driveLeftToRight'} ${tier.durationMs}ms linear forwards`;
+      }
+      vehicleLayer.appendChild(v);
+      setTimeout(() => v.remove(), tier.durationMs + 150);
+    }
+
+    function showFloatingText(text, rowIdx, color) {
+      const el = document.createElement('div');
+      el.className = 'floating-score absolute left-1/2 text-sm sm:text-lg font-extrabold whitespace-nowrap drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]';
+      el.style.top = `${Math.max(12, Math.min(80, (rowIdx / GRID_SIZE) * 100))}%`;
+      el.style.color = color;
+      el.textContent = text;
+      fxLayer.appendChild(el);
+      setTimeout(() => el.remove(), 1150);
+    }
+
+    function createPieceShapeElement(piece, cellPx = 10) {
+      const rows = piece.shape.length, cols = piece.shape[0].length;
+      const grid = document.createElement('div');
+      grid.className = 'grid gap-[1px]';
+      grid.style.gridTemplateColumns = `repeat(${cols}, ${cellPx}px)`;
+      grid.style.gridTemplateRows = `repeat(${rows}, ${cellPx}px)`;
+      const svgMarkup = getCargoSVG(piece.key);
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const box = document.createElement('div');
+          if (piece.shape[r][c]) box.innerHTML = svgMarkup;
+          grid.appendChild(box);
+        }
+      }
+      return grid;
+    }
+
+    function renderStaging() {
+      stagingGridEl.innerHTML = '';
+      const miniPx = window.innerWidth < 480 ? 11 : 16;
+
+      for (let i = 0; i < MAX_STAGING; i++) {
+        const slot = document.createElement('div');
+        const piece = staging[i];
+        if (piece) {
+          const isSelected = piece.id === selectedId && !parcelMode;
+          const borderCls = isSelected
+            ? 'bg-slate-700 border-2 border-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.5)]'
+            : piece.key === 'T'
+              ? 'bg-rose-950/75 hover:bg-rose-900/75 border border-rose-500/70'
+              : piece.key === 'Z'
+                ? 'bg-sky-950/75 hover:bg-sky-900/75 border border-sky-400/70'
+                : piece.key === 'L'
+                  ? 'bg-cyan-950/75 hover:bg-cyan-900/75 border border-cyan-400/70'
+                  : 'bg-slate-800/95 hover:bg-slate-700/95 border border-slate-500';
+          slot.className = `cargo-pop-in relative rounded-lg p-1 flex flex-col items-center justify-center min-h-[48px] sm:min-h-[64px] cursor-grab active:cursor-grabbing touch-none transition ${borderCls}`;
+
+          const rotHint = document.createElement('span');
+          rotHint.className = 'absolute top-0.5 right-1 text-[8px] sm:text-[9px] text-slate-400 font-bold leading-none';
+          rotHint.textContent = '↻';
+          slot.appendChild(rotHint);
+          slot.appendChild(createPieceShapeElement(piece, miniPx));
+
+          const lbl = document.createElement('div');
+          lbl.className = `text-[7px] sm:text-[9px] font-bold mt-0.5 leading-none ${
+            piece.key === 'T' ? 'text-rose-300' : piece.key === 'Z' ? 'text-sky-300' : piece.key === 'L' ? 'text-cyan-300' : 'text-slate-300'
+          }`;
+          lbl.textContent = piece.label;
+          slot.appendChild(lbl);
+
+          slot.addEventListener('pointerdown', (e) => {
+            if (isInputBlocked() || !Number.isFinite(e.clientX) || !Number.isFinite(e.clientY)) return;
+            e.preventDefault();
+            ensureAudio();
+            parcelMode = false;
+            updateParcelUI();
+            dragState = {
+              kind: 'cargo', pieceId: piece.id, pointerId: e.pointerId,
+              pointerType: e.pointerType || 'mouse',
+              offsetY: getTouchOffsetY(e.pointerType || 'mouse'),
+              startX: e.clientX, startY: e.clientY, moved: false
+            };
+          });
+        } else {
+          slot.className = 'rounded-lg border border-dashed border-slate-700/80 bg-slate-900/40 min-h-[48px] sm:min-h-[64px] flex items-center justify-center text-[8px] sm:text-[9px] text-slate-600 font-bold';
+          slot.textContent = '空き';
+        }
+        stagingGridEl.appendChild(slot);
+      }
+
+      const count = staging.length;
+      capacityText.textContent = `${count} / ${MAX_STAGING}`;
+      capacityBar.style.width = `${Math.min(100, (count / MAX_STAGING) * 100)}%`;
+      const pace = getDynamicPace(count);
+      paceBadge.textContent = pace.name;
+      paceBadge.className = `px-1.5 py-0.5 rounded-md text-[8px] sm:text-[10px] font-extrabold border whitespace-nowrap ${pace.badgeCls}`;
+
+      stagingPanel.classList.remove('staging-warn', 'staging-danger');
+      capacityBar.classList.remove('bg-emerald-500', 'bg-amber-400', 'bg-rose-500');
+      capacityText.classList.remove('text-emerald-400', 'text-amber-400', 'text-rose-400');
+      if (count >= 8) {
+        stagingPanel.classList.add('staging-danger');
+        capacityBar.classList.add('bg-rose-500'); capacityText.classList.add('text-rose-400');
+      } else if (count >= 5) {
+        stagingPanel.classList.add('staging-warn');
+        capacityBar.classList.add('bg-amber-400'); capacityText.classList.add('text-amber-400');
+      } else {
+        capacityBar.classList.add('bg-emerald-500'); capacityText.classList.add('text-emerald-400');
+      }
+      updateSelectionUI();
+    }
+
+    function updateSelectionUI() {
+      const hasSel = selectedId !== null && staging.some(p => p.id === selectedId) && !parcelMode;
+      selectedHint.classList.toggle('hidden', !hasSel && !parcelMode);
+      selectedHint.textContent = parcelMode ? '空きマスをタップで小包配置' : 'タップで配置';
+      rotateSelectedBtn.classList.toggle('hidden', !hasSel);
+    }
+
+    function updateParcelUI() {
+      const cost = getCurrentParcelCost(playerLv);
+      parcelPriceTag.textContent = `¥${cost}`;
+      const canAfford = money >= cost && !isInputBlocked();
+      parcelBtn.classList.remove(
+        'bg-slate-700', 'border-slate-600', 'text-slate-400', 'opacity-60', 'cursor-not-allowed',
+        'bg-gradient-to-r', 'from-amber-400', 'to-orange-500', 'border-amber-200', 'text-slate-950',
+        'hover:from-amber-300', 'hover:to-orange-400', 'parcel-btn-active', 'shadow-lg'
+      );
+      if (!canAfford) {
+        parcelMode = false;
+        parcelBtn.classList.add('bg-slate-700', 'border-slate-600', 'text-slate-400', 'opacity-60', 'cursor-not-allowed');
+        parcelSubhint.textContent = isRunning ? `あと ¥${Math.max(0, cost - money).toLocaleString()} で使用可能` : 'ドラッグ or タップして空きマスへ';
+        parcelSubhint.className = 'text-[8px] sm:text-[10px] text-slate-500 text-center mt-1 truncate';
+      } else if (parcelMode) {
+        parcelBtn.classList.add('bg-gradient-to-r', 'from-amber-400', 'to-orange-500', 'border-amber-200', 'text-slate-950', 'parcel-btn-active', 'shadow-lg');
+        parcelSubhint.textContent = '空きマスをタップ！(再タップで解除)';
+        parcelSubhint.className = 'text-[8px] sm:text-[10px] text-amber-300 font-bold text-center mt-1 truncate';
+      } else {
+        parcelBtn.classList.add('bg-gradient-to-r', 'from-amber-400', 'to-orange-500', 'hover:from-amber-300', 'hover:to-orange-400', 'border-amber-200', 'text-slate-950', 'shadow-lg');
+        parcelSubhint.textContent = 'ドラッグ or タップして空きマスへ';
+        parcelSubhint.className = 'text-[8px] sm:text-[10px] text-emerald-300 font-bold text-center mt-1 truncate';
+      }
+      updateSelectionUI();
+    }
+
+    parcelBtn.addEventListener('pointerdown', (e) => {
+      const cost = getCurrentParcelCost(playerLv);
+      if (isInputBlocked() || money < cost) { if (!isInputBlocked()) SFX.invalid(); return; }
+      if (!Number.isFinite(e.clientX) || !Number.isFinite(e.clientY)) return;
+      e.preventDefault();
+      ensureAudio();
+      dragState = {
+        kind: 'parcel', pointerId: e.pointerId,
+        pointerType: e.pointerType || 'mouse',
+        offsetY: getTouchOffsetY(e.pointerType || 'mouse'),
+        startX: e.clientX, startY: e.clientY, moved: false
+      };
+    });
+
+    function hideDragVisuals() {
+      dragFloating.classList.add('hidden');
+      touchHandleGuide.classList.add('hidden');
+    }
+
+    function resetDragStateSafely() {
+      dragRafPending = false; latestDragPoint = null; dragState = null; hoverCell = null;
+      hideDragVisuals();
+      try { renderRack(); } catch (e) {}
+    }
+
+    function flushDragFrame() {
+      dragRafPending = false;
+      if (!dragState || isInputBlocked() || !latestDragPoint) return;
+      try {
+        const { clientX, clientY } = latestDragPoint;
+        if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return;
+        const offsetY = Number.isFinite(dragState.offsetY) ? dragState.offsetY : 0;
+        const dist = Math.hypot(clientX - dragState.startX, clientY - dragState.startY);
+        const targetX = clientX, targetY = clientY - offsetY;
+
+        if (dist > 7) {
+          if (!dragState.moved) {
+            dragState.moved = true; SFX.pick();
+            const rect = rackGridEl.getBoundingClientRect();
+            const cellPx = Math.max(20, Math.floor((rect.width || 240) / GRID_SIZE));
+            dragFloating.innerHTML = '';
+            if (dragState.kind === 'parcel') {
+              selectedId = null; parcelMode = false;
+              dragFloating.appendChild(createPieceShapeElement(PARCEL_STYLE, cellPx));
+            } else {
+              const piece = staging.find(p => p.id === dragState.pieceId);
+              if (!piece) { resetDragStateSafely(); return; }
+              selectedId = piece.id;
+              dragFloating.appendChild(createPieceShapeElement(piece, cellPx));
+            }
+            dragFloating.classList.remove('hidden');
+            if (dragState.pointerType === 'touch' && offsetY > 0) {
+              touchGuideLine.style.height = `${offsetY}px`;
+              touchHandleGuide.classList.remove('hidden');
+            }
+          }
+          dragFloating.style.left = `${targetX}px`;
+          dragFloating.style.top = `${targetY}px`;
+          if (dragState.pointerType === 'touch' && offsetY > 0) {
+            touchHandleGuide.style.left = `${clientX}px`;
+            touchHandleGuide.style.top = `${clientY}px`;
+          }
+
+          const rect = rackGridEl.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0 && targetX >= rect.left && targetX <= rect.right && targetY >= rect.top && targetY <= rect.bottom) {
+            const cellW = rect.width / GRID_SIZE, cellH = rect.height / GRID_SIZE;
+            if (dragState.kind === 'parcel') {
+              const rawC = Math.floor((targetX - rect.left) / cellW);
+              const rawR = Math.floor((targetY - rect.top) / cellH);
+              hoverCell = (Number.isFinite(rawR) && Number.isFinite(rawC)) ? { r: rawR, c: rawC } : null;
+            } else {
+              const piece = staging.find(p => p.id === dragState.pieceId);
+              if (piece) {
+                const rawC = Math.floor((targetX - rect.left) / cellW - (piece.shape[0].length - 1) / 2);
+                const rawR = Math.floor((targetY - rect.top) / cellH - (piece.shape.length - 1) / 2);
+                hoverCell = (Number.isFinite(rawR) && Number.isFinite(rawC)) ? { r: rawR, c: rawC } : null;
+              } else hoverCell = null;
+            }
+          } else hoverCell = null;
+          renderRack();
+        }
+      } catch (err) { resetDragStateSafely(); }
+    }
+
+    function scheduleDragUpdate(clientX, clientY) {
+      if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return;
+      latestDragPoint = { clientX, clientY };
+      if (!dragRafPending) { dragRafPending = true; requestAnimationFrame(flushDragFrame); }
+    }
+
+    window.addEventListener('pointermove', (e) => {
+      if (!dragState || isInputBlocked()) return;
+      if (dragState.pointerId !== undefined && e.pointerId !== dragState.pointerId) return;
+      scheduleDragUpdate(e.clientX, e.clientY);
+    }, { passive: true });
+
+    window.addEventListener('touchmove', (e) => {
+      if (!dragState || isInputBlocked() || !e.touches || e.touches.length === 0) return;
+      scheduleDragUpdate(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: true });
+
+    function finishPointerDrag(e) {
+      if (!dragState) return;
+      if (e && dragState.pointerId !== undefined && e.pointerId !== dragState.pointerId) return;
+      if (isInputBlocked()) { resetDragStateSafely(); return; }
+      try {
+        if (dragState.kind === 'parcel') {
+          if (dragState.moved) {
+            hideDragVisuals();
+            if (hoverCell) tryPlaceParcel(hoverCell.r, hoverCell.c);
+            hoverCell = null; renderRack(); updateParcelUI();
+          } else {
+            parcelMode = !parcelMode; selectedId = null; SFX.pick(); renderStaging(); updateParcelUI();
+          }
+        } else {
+          const piece = staging.find(p => p.id === dragState.pieceId);
+          if (dragState.moved) {
+            hideDragVisuals();
+            if (piece && hoverCell && tryPlacePiece(piece, hoverCell.r, hoverCell.c)) selectedId = null;
+            hoverCell = null; renderRack(); renderStaging();
+          } else if (piece) {
+            piece.shape = rotateShape(piece.shape);
+            selectedId = piece.id; SFX.rotate(); renderStaging();
+          }
+        }
+      } catch (err) {
+      } finally { dragRafPending = false; latestDragPoint = null; dragState = null; }
+    }
+
+    window.addEventListener('pointerup', finishPointerDrag);
+    window.addEventListener('pointercancel', resetDragStateSafely);
+    window.addEventListener('touchcancel', resetDragStateSafely);
+    window.addEventListener('blur', resetDragStateSafely);
+
+    rotateSelectedBtn.addEventListener('click', () => {
+      if (isInputBlocked() || selectedId === null) return;
+      const piece = staging.find(p => p.id === selectedId);
+      if (piece) { piece.shape = rotateShape(piece.shape); SFX.rotate(); renderStaging(); }
+    });
+
+    function arriveTruckBatch() {
+      const batch = rollTruckBatch();
+      const totalAfter = staging.length + batch.count;
+      lastTruckLog.innerHTML = `${batch.icon} ${batch.label} <span class="text-amber-300">+${batch.count}個</span> <span class="text-slate-400 text-[8px]">(${batch.paceName})</span>`;
+      const banner = document.createElement('div');
+      banner.className = `truck-banner-anim px-2.5 py-1 rounded-xl border font-extrabold text-[10px] sm:text-xs shadow-xl whitespace-nowrap ${batch.cls}`;
+      banner.textContent = `${batch.icon} ${batch.label} +${batch.count}個搬入！`;
+      truckBannerLayer.innerHTML = '';
+      truckBannerLayer.appendChild(banner);
+      setTimeout(() => { if (banner.parentElement) banner.remove(); }, 1850);
+      SFX.truckHorn(batch.count);
+
+      if (totalAfter > MAX_STAGING) {
+        const spaceLeft = Math.max(0, MAX_STAGING - staging.length);
+        for (let i = 0; i < spaceLeft; i++) staging.push(createCargo());
+        renderStaging(); triggerGameOver(); return;
+      }
+      for (let i = 0; i < batch.count; i++) staging.push(createCargo());
+      if (staging.length >= 8) setTimeout(() => SFX.warn(), 220);
+      renderStaging();
+    }
+
+    function updateHUD() {
+      document.getElementById('hud-money').textContent = `¥${money.toLocaleString()}`;
+      document.getElementById('hud-total-lines').textContent = totalClearedLines.toLocaleString();
+      ['bike', 'car', 'truck', 'plane'].forEach(k => {
+        const mEl = document.getElementById(`mob-${k}`);
+        if (mEl) mEl.textContent = stats[k];
+      });
+    }
+
+    function loop(ts) {
+      if (!isRunning || isPausedForShop) return;
+      const dt = Math.min(200, Math.max(0, ts - lastTimestamp));
+      lastTimestamp = ts;
+
+      // 感電スタンカウントダウン
+      if (stunRemainingMs > 0) {
+        stunRemainingMs = Math.max(0, stunRemainingMs - dt);
+        shockTimeText.textContent = `${(stunRemainingMs / 1000).toFixed(1)}s`;
+        shockTimeBar.style.width = `${stunTotalMs > 0 ? (stunRemainingMs / stunTotalMs) * 100 : 0}%`;
+        if (stunRemainingMs <= 0) {
+          shockStunOverlay.classList.add('hidden');
+          rackWrapperEl.classList.remove('shock-continuous-shake');
+          document.body.classList.remove('is-shocked');
+          stopElectricShockAudio(true);
+          updateParcelUI();
+        }
+      }
+
+      // 冷凍品（Lブロック）カウントダウン＆0秒で繰り返し発動（初期20.0秒・減給 -¥5/箱・上限-¥20）
+      const fr = getFrozenStats();
+      for (let r = 0; r < GRID_SIZE; r++) {
+        for (let c = 0; c < GRID_SIZE; c++) {
+          const data = rack[r][c];
+          if (data && data.key === 'L') {
+            data.freezeRemainingMs -= dt;
+            if (data.freezeRemainingMs <= 0) {
+              triggerFreezePulse(r, c, data);
+              const nextTotal = Math.round(fr.intervalSec * 1000);
+              data.freezeTotalMs = nextTotal;
+              data.freezeRemainingMs = nextTotal;
+            }
+            const cellEl = getCellEl(r, c);
+            if (cellEl) {
+              const numEl = cellEl.querySelector('.frozen-timer-num');
+              const fillEl = cellEl.querySelector('.frozen-timer-bar-fill');
+              if (numEl) numEl.textContent = `${Math.max(0, data.freezeRemainingMs / 1000).toFixed(1)}`;
+              if (fillEl) {
+                const pct = data.freezeTotalMs > 0 ? (data.freezeRemainingMs / data.freezeTotalMs) * 100 : 0;
+                fillEl.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+              }
+            }
+          }
+        }
+      }
+
+      arrivalRemaining -= dt;
+      if (arrivalRemaining <= 0) {
+        arriveTruckBatch();
+        arrivalRemaining = arrivalInterval;
+      }
+      timerBar.style.width = `${Math.max(0, (arrivalRemaining / arrivalInterval) * 100)}%`;
+      timerText.textContent = `${Math.max(0, arrivalRemaining / 1000).toFixed(1)}s`;
+
+      rafId = requestAnimationFrame(loop);
+    }
+
+    function startShift(stageNum) {
+      ensureAudio();
+      currentStageNum = stageNum;
+      stageConfig = getStageConfig(stageNum);
+      stageLinesCleared = 0;
+      stageSubCount = 0;
+      subMissionAchieved = false;
+      clearShockVisualState();
+      saveGame();
+
+      cargoBag = []; refillCargoBag();
+      rack = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(null));
+      staging = [createCargo(), createCargo(), createCargo()];
+      arrivalInterval = stageConfig.intervalMs;
+      arrivalRemaining = stageConfig.intervalMs;
+      selectedId = null; parcelMode = false; isPausedForShop = false;
+      resetDragStateSafely();
+      isRunning = true;
+
+      applyStageTheme(stageConfig.theme);
+      startOverlay.classList.add('hidden');
+      clearOverlay.classList.add('hidden');
+      gameoverOverlay.classList.add('hidden');
+      shopModal.classList.add('hidden');
+      vehicleLayer.innerHTML = '';
+      truckBannerLayer.innerHTML = '';
+      lastTruckLog.textContent = '🚛 次のトラック待機中…';
+
+      renderRack(); renderStaging(); updateHUD(); updateRpgUI(); updateMissionUI(); updateParcelUI();
+      lastTimestamp = performance.now();
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(loop);
+    }
+
+    function triggerStageClear() {
+      isRunning = false; parcelMode = false;
+      clearShockVisualState();
+      resetDragStateSafely();
+      SFX.clearFanfare();
+      spawnConfetti();
+      const bonus = stageConfig.bonus * 2;
+      money += bonus;
+      currentStageNum++;
+      saveGame();
+      updateHUD(); updateRpgUI();
+      document.getElementById('clear-stage-name').textContent = `STAGE ${stageConfig.num} ${stageConfig.title} 完了！`;
+      document.getElementById('clear-current-money').textContent = `¥${money.toLocaleString()}`;
+      document.getElementById('clear-bonus').textContent = `+¥${bonus.toLocaleString()}`;
+      clearOverlay.classList.remove('hidden');
+      updateParcelUI();
+    }
+
+    function triggerGameOver() {
+      isRunning = false; parcelMode = false;
+      clearShockVisualState();
+      SFX.gameover();
+      resetDragStateSafely();
+      saveGame();
+      document.getElementById('final-stage').textContent = currentStageNum;
+      document.getElementById('final-lv').textContent = playerLv;
+      document.getElementById('final-money').textContent = `¥${money.toLocaleString()}`;
+      document.getElementById('final-bike').textContent = `${stats.bike}回`;
+      document.getElementById('final-car').textContent = `${stats.car}回`;
+      document.getElementById('final-truck').textContent = `${stats.truck}回`;
+      document.getElementById('final-plane').textContent = `${stats.plane}回`;
+      gameoverOverlay.classList.remove('hidden');
+      updateParcelUI();
+    }
+
+    startBtn.addEventListener('click', () => startShift(currentStageNum));
+    document.getElementById('next-stage-btn').addEventListener('click', () => startShift(currentStageNum));
+    document.getElementById('restart-btn').addEventListener('click', () => startShift(currentStageNum));
+
+    document.getElementById('header-shop-btn').addEventListener('click', openShopModal);
+    document.getElementById('rpg-shop-btn').addEventListener('click', openShopModal);
+    document.getElementById('close-shop-btn').addEventListener('click', closeShopModal);
+    document.getElementById('shop-top-resume-btn').addEventListener('click', closeShopModal);
+    document.getElementById('shop-resume-btn').addEventListener('click', closeShopModal);
+
+    startDeleteSaveBtn.addEventListener('click', () => confirmResetModal.classList.remove('hidden'));
+    document.getElementById('rpg-reset-btn').addEventListener('click', () => confirmResetModal.classList.remove('hidden'));
+    document.getElementById('shop-reset-data-btn').addEventListener('click', () => confirmResetModal.classList.remove('hidden'));
+    document.getElementById('cancel-reset-btn').addEventListener('click', () => confirmResetModal.classList.add('hidden'));
+    document.getElementById('confirm-reset-btn').addEventListener('click', () => {
+      confirmResetModal.classList.add('hidden');
+      wipeAllSaveData();
+    });
+
+    muteBtn.addEventListener('click', () => {
+      isMuted = !isMuted;
+      muteBtn.textContent = isMuted ? '🔇 OFF' : '🔊 ON';
+      if (isMuted) stopElectricShockAudio(false);
+      else ensureAudio();
+    });
+    window.addEventListener('resize', () => renderStaging());
+
+    window.addEventListener('load', () => {
+      loadGame();
+      parcelBtnIcon.innerHTML = getCargoSVG('PARCEL');
+      rack = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(null));
+      applyStageTheme(stageConfig.theme);
+      buildRackDOM();
+      renderRack(); renderStaging(); updateHUD(); updateRpgUI(); updateMissionUI(); updateParcelUI(); updateStartScreenSaveUI();
+    });
+  </script>
+</body>
+</html>
